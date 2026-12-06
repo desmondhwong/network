@@ -59,13 +59,70 @@ function zeros(p) {
   '<section class="panel proof-body"><form data-form="zero" class="proof-controls">'+field('Hypothetical β',num('beta',b,.5,.99,.01))+field('Hypothetical γ',num('gamma',g,1,50,.01))+field('Known pairs',num('zeroCount',count,1,8))+'<button class="primary">Plot zeros</button></form><p class="proof-formula">−2 Re(x<sup>ρ</sup>/ρ), ρ = β + iγ</p><p>β controls growth and γ sets the oscillation rate on the log axis. The finite trace omits higher zeros, the constant and trivial-zero terms; the calculator supplies no certified truncation error. The diamond changes only the dashed comparison.</p>'+button('open-route','Inspect cancellation in step 3','data-step="2"')+'<details><summary>Eight tabulated ordinates</summary>'+table(['Index','Re ρ','Im ρ (rounded)'],ordinates.map((t,i)=>tr([i+1,'½',t.toFixed(9)])).join(''))+link('zeros')+link('zeroSource')+'</details></section>';
 }
 
+function factorLayers(prime,m) {
+  const additions=prime.actual.map((total,i)=>total-(prime.actual[i-1]||0));
+  const columns=Math.min(24,Math.max(...additions));
+  const pitch=Math.min(15,220/columns);
+  let y=2;
+  const rows=additions.map((added,i)=>{
+    const active=i<m, height=Math.ceil(added/columns)*pitch+8;
+    const center=y+height/2;
+    let tokens='';
+    if(active) {
+      for(let j=0;j<added;j++) {
+        tokens+=glyph(60+(j%columns+.5)*pitch,y+4+(Math.floor(j/columns)+.5)*pitch,pitch*.39,prime.p);
+      }
+    }
+    const separator='<path d="M0 '+y+'H320" class="lift-rule"/>';
+    const line='<g class="lift-row'+(i===m-1?' current':'')+'">'+separator+
+      '<text x="1" y="'+center+'">Lift '+(i+1)+'</text>'+tokens+
+      '<text x="319" y="'+center+'" text-anchor="end">'+(active?'+'+added:'—')+'</text></g>';
+    y+=height;
+    return line;
+  }).join('');
+  const label=prime.actual[m-1]+' factors of '+prime.p+' after '+m+(m===1?' lift.':' lifts.')+' Additions by lift: '+additions.slice(0,m).join(', ')+'.';
+  return '<svg class="lift-layers" viewBox="0 0 320 '+(y+2)+'" role="img" aria-label="'+label+'"><title>'+label+'</title>'+rows+'<path d="M0 '+y+'H320" class="lift-rule"/></svg>';
+}
+
+function liftFactors(p) {
+  const m=okInt(p.m,1,3,1);
+  const prime=determinant.find(row=>row.p===p.liftPrime)||determinant.find(row=>row.p===11);
+  const actual=prime.actual[m-1], guaranteed=prime.guaranteed[m-1];
+  const stages=[1,2,3].map(i=>button('lift-stage',i,'data-stage="'+i+'" aria-label="Show '+i+(i===1?' lift':' lifts')+'" aria-pressed="'+(m===i)+'"')).join('');
+  const select='<select aria-label="Prime factor" data-change="liftPrime">'+opts(Object.fromEntries(determinant.map(row=>[row.p,row.p])),String(prime.p))+'</select>';
+  const lobe=(prime.p-1)/2;
+  return '<div class="lift-inputs"><label>Factor '+select+'</label><div class="lift-stages" role="group" aria-label="Number of lifts"><span>Lifts</span>'+stages+'</div></div>'+
+    '<p>Each row adds whole cells. Each cell counts one factor of '+prime.p+' in the determinant.</p>'+
+    '<figure>'+factorLayers(prime,m)+'<figcaption class="lift-totals" aria-live="polite"><span>Measured <b>'+actual+'</b></span><span>Guaranteed <b>'+guaranteed+'</b></span></figcaption></figure>'+
+    '<details class="lift-details"><summary>What changes with each lift?</summary><p>A theta lift transforms nine vectors. At each stage their squared volume is one number, the Gram determinant. Its numerator contains exactly '+actual+' factors of '+prime.p+' after reduction. The divisibility argument guarantees at least '+guaranteed+'.</p>'+
+    '<p>Inside one '+prime.p+'-cell, '+lobe+' + 1 + '+lobe+' gives its width. Repeating the whole cell records multiplication by '+prime.p+'. Each new lift multiplies earlier theta coefficients by new ones, so prime factors accumulate.</p>'+
+    table(['Prime','Measured','Guaranteed'],determinant.map(row=>tr([row.p,row.actual[m-1],row.guaranteed[m-1]])).join(''),'ℚ(√−23) example · nine vectors in '+[9,18,36][m-1]+' dimensions after '+m+(m===1?' lift':' lifts'))+
+    '<p>'+link('outline',46)+'</p>'+button('svg','Export factor SVG')+'</details>';
+}
+
+function liftBound(p) {
+  const cancelled=!!p.cancelMain;
+  const comparison=cancelled
+    ? '<p>(n − D)h ≤ 0. Dropping it, dividing by n and bounding the costs gives</p><p class="lift-equation">m · rem ≤ f a (log b)⁵</p>'
+    : '<p>The two volume estimates share a baseline h. Comparing them gives</p><p class="lift-equation">n m · rem ≤ <b>(n − D)h</b> + (3D + n)E + 2δ</p>';
+  return '<p>Each lift repeats the surplus in the weighted pulse sum. A bound on the volume limits how large m copies of that surplus can be.</p>'+
+    comparison+button('cancel-main',cancelled?'Restore baseline':'Remove common baseline','aria-pressed="'+cancelled+'"')+
+    '<details class="lift-details" '+(p.matrixShown?'open':'')+'><summary>Why about √x lifts?</summary><p>One lift adds the divisibility gain once. After m lifts the gain is m times as large. Key costs can grow like m². The construction controls those costs for √x ≤ m ≤ 2√x. Dividing by m then gives a square-root saving.</p>'+
+    '<p>Comparing two cutoffs turns that saving into an eventual upper bound on the centered pulse sum. A suitable quadratic twist would make an off-line zero violate that bound.</p>'+
+    '<p>'+link('outline',33)+link('remark',1)+'</p>'+
+    '<details class="lift-details"><summary>Read the inequality</summary><p>rem combines prime-sum errors. The n independent forms nearly fill D dimensions, so n ≤ D. The common baseline h is nonnegative. E bounds errors in squared lengths, and δ accounts for the index correction. Here a = xb, b is an auxiliary weight, and f counts infinite places.</p><p>Theorems A and B control the volume from above. Theorem C bounds it from below. The three-lift example measures factors in a specific determinant. The bound uses all the selected primes and the losses across the whole chain.</p>'+link('inequality')+link('eto')+'</details>'+planat(p)+'</details>';
+}
+
 function liftView(p) {
-  const m=okInt(p.m,1,3,2), prm=determinant.find(x=>x.p===p.liftPrime)||determinant[2];
-  const a=prm.actual[m-1], lo=prm.guaranteed[m-1];
-  const steps=Array.from({length:a},(_,i)=>glyph(12+i%18*17,12+Math.floor(i/18)*17,6,prm.p)).join('');
-  const height=(Math.ceil(a/18))*17+7;
-  return '<div class="proof-visual-grid"><section class="panel proof-body"><h2>Repeated divisibility</h2><p>Each whole glyph records one factor of '+prm.p+' in the Gram determinant H<sub>m</sub>. Its two lobes depict the internal sum '+((prm.p-1)/2)+' + 1 + '+((prm.p-1)/2)+'.</p><svg class="proof-factors" viewBox="0 0 318 '+height+'" role="img" aria-label="'+a+' copies of '+prm.p+'">'+steps+'</svg>'+button('svg','Export factor SVG')+'<div class="metrics">'+metric('Actual valuation',a)+metric('Guaranteed',lo)+metric('Ambient dimension',[9,18,36][m-1])+'</div></section><section class="panel proof-body"><h2>Lift chain</h2><form data-form="lift" class="proof-controls">'+field('Lifts',num('m',m,1,3))+field('Factor p','<select name="liftPrime">'+opts(Object.fromEntries(determinant.map(r=>[r.p,r.p])),String(prm.p))+'</select>')+'<button class="primary">Inspect lifts</button></form>'+table(['p','Actual vₚ','Lower bound'],determinant.map(r=>tr([r.p,r.actual[m-1],r.guaranteed[m-1]])).join(''),'ℚ(√−23) model · nine vectors')+link('outline',46)+'</section></div>'+
-  '<section class="panel proof-body"><h2>Two bounds on one covolume</h2><p>Theorem A controls lengths and index. B supplies enough independent translates. C bounds the same corrected log-covolume below. A common main amount h occurs on both sides. The finite model illustrates the valuation gain; its table does not measure the full chain’s costs.</p><div class="proof-formula">'+(p.cancelMain?'m · rem ≤ f a (log b)⁵':'h − lower loss ≤ corrected covolume / dimension ≤ h − (n / dimension)m · rem + upper loss')+'</div>'+button('cancel-main',p.cancelMain?'Restore comparison':'Cancel common term')+'<p>Here a = xb, b is the auxiliary weight and f counts infinite places. Under the required construction hypotheses, √x ≤ m ≤ 2√x. A two-scale identity bounds the centered R<sub>d</sub>(y) for all sufficiently large y at fixed d. The ordinary membrane scale and this proof parameter have separate roles.</p>'+link('inequality')+link('eto')+'</section>';
+  const bound=p.liftView==='bound';
+  const pane=(key,label)=>button('lift-view',label,'data-lift-view="'+key+'" aria-pressed="'+(bound===(key==='bound'))+'"');
+  return '<section class="lift-bench"><nav class="lift-tabs" aria-label="Theta lifts">'+pane('factors','Count factors')+pane('bound','Bound the sum')+'</nav>'+
+    (bound?liftBound(p):liftFactors(p))+
+    '<details class="lift-details"><summary>How does this relate to grid copies?</summary><p>Each copy on the ruler extends two lengths. Their gap accumulates while one grid step stays fixed. Each lift in the proof adds divisibility. A bound on the resulting volume gives that repetition its force.</p>'+button('copy-ruler','Compare ruler copies')+'</details></section>';
+}
+
+export function renderLifts(host,ctx) {
+  return renderProof(host,ctx,true);
 }
 
 function planat(p) {
@@ -186,16 +243,16 @@ function sumResult(r,p,tab) {
    '<div class="proof-controls">'+button('page-prev','Previous page',r.page>0?'':'disabled')+'<span>'+ (r.pages?'Page '+(r.page+1)+' / '+r.pages:'0 pages')+'</span>'+button('page-next','Next page',r.page+1<r.pages?'':'disabled')+button('csv','Export displayed rows')+button('all-csv','Export all matching rows')+'<span role="status" data-export-status></span>'+'</div></section>';
 }
 
-export function renderProof(host,ctx) {
-  const p=ctx.state.proof || {}, tab=choice(p.tab,TABS,'sum');
+export function renderProof(host,ctx,directLifts=false) {
+  const p=ctx.state.proof || {}, tab=directLifts?'lifts':choice(p.tab,TABS,'sum');
   const sumTab=tab==='counts'||tab==='sum';
   const model=tab==='counts'?'counts':choice(p.model,MODELS,'short'), y=okInt(p.y,1,SUM_LIMIT,1000000), d=okInt(p.d,9239,SUM_LIMIT,9239);
   const page=okInt(p.page,0,SUM_LIMIT,0), filter=choice(p.filter,{positive:1,excluded:1,all:1},'positive');
   const key=[model,y,d,filter,page].join('/');
   const tabs=Object.entries(TABS).map(([k,name])=>button('tab',name,'data-tab="'+k+'" aria-pressed="'+(tab===k)+'"')).join('');
   const titles={sum:'Inspect each term in the prime sum used to bound zeros.',counts:'Compare three ways to count primes on a common scale.',zeros:'Compare measured ordinates with a hypothetical off-line zero.',lifts:'Measure repeated prime factors in a three-lift model.',route:'Follow the argument from a prime sum to the critical line.',sources:'Inspect editions, formal checks and written reconstructions.'};
-  host.innerHTML='<section class="proof-work"><header class="proof-heading"><h2>Proof tools</h2><p>'+titles[tab]+'</p></header><nav class="proof-tabs" aria-label="Proof tools">'+tabs+'</nav>'+
-    (sumTab?calculatorFrame(p,tab,ctx):tab==='zeros'?zeros(p):tab==='lifts'?liftView(p)+planat(p):tab==='route'?route(p,ctx):sourceView())+'</section>';
+  host.innerHTML='<section class="proof-work">'+(directLifts?'':'<header class="proof-heading"><h2>Proof tools</h2><p>'+titles[tab]+'</p></header><nav class="proof-tabs" aria-label="Proof tools">'+tabs+'</nav>')+
+    (sumTab?calculatorFrame(p,tab,ctx):tab==='zeros'?zeros(p):tab==='lifts'?liftView(p):tab==='route'?route(p,ctx):sourceView())+'</section>';
   const root=host.querySelector('.proof-work');
   let worker=null, disposed=false, calcResult=null;
   const change=(patch,focus='',shared={})=>{
@@ -263,7 +320,6 @@ export function renderProof(host,ctx) {
       case 'term': selectTerm(number('k'),number('termY'),true);break;
       case 'matrix': change({matrixPrime:number('matrixPrime'),matrixPower:number('matrixPower'),matrixShown:true},'[name="matrixPower"]');break;
       case 'zero': change({beta:number('beta'),gamma:number('gamma'),zeroCount:number('zeroCount')},'[name="beta"]');break;
-      case 'lift': change({m:number('m'),liftPrime:number('liftPrime')},'[name="m"]');break;
     }
   });
   root.addEventListener('change',e=>{
@@ -275,6 +331,7 @@ export function renderProof(host,ctx) {
       change({edition:el.value,step:list[i][6]},'[data-change="edition"]');return;
     }
     if(action==='step'){change({step:Number(el.value)},'[data-change="step"]');return;}
+    if(action==='liftPrime'){change({liftPrime:Number(el.value)},'[data-change="liftPrime"]');return;}
     if(action==='envelope'){change({envelope:el.checked},'[data-change="envelope"]');return;}
     change({[action]:el.value,page:0},'[data-change="'+action+'"]');
   });
@@ -298,6 +355,9 @@ export function renderProof(host,ctx) {
       case 'page-prev':change({page:Math.max(0,page-1)});break;
       case 'page-next':if(calcResult && page+1<calcResult.pages)change({page:page+1});break;
       case 'cancel-main':change({cancelMain:!p.cancelMain},'[data-pact="cancel-main"]');break;
+      case 'lift-view':change({liftView:el.dataset.liftView},'[data-lift-view="'+el.dataset.liftView+'"]');break;
+      case 'lift-stage':change({m:Number(el.dataset.stage)},'[data-stage="'+el.dataset.stage+'"]');break;
+      case 'copy-ruler':ctx.openPane('copies');break;
       case 'set-step':change({step:Number(el.dataset.step)},'[data-change="step"]');break;
       case 'step-prev':change({step:Math.max(0,step-1)},'[data-change="step"]');break;
       case 'step-next':change({step:Math.min(list.length-1,step+1)},'[data-change="step"]');break;
@@ -314,7 +374,7 @@ export function renderProof(host,ctx) {
         if(!graphic)break;
         const copy=graphic.cloneNode(true);
         const orig=[graphic,...graphic.querySelectorAll('*')],dest=[copy,...copy.querySelectorAll('*')];
-        const attributes=['fill','stroke','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','font-size','font-family','color'];
+        const attributes=['fill','stroke','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','font-size','font-family','color','dominant-baseline'];
         for(let i=0;i<orig.length;i++){
           const computed=getComputedStyle(orig[i]);
           for(const attr of attributes)dest[i].setAttribute(attr,computed.getPropertyValue(attr));

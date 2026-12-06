@@ -16,13 +16,18 @@ connection. ES modules and browser workers require HTTP or HTTPS. No package
 installation or remote service is needed.
 
 Workspace
-Choose a number and a grid endpoint, then press Inspect. The drawing shows
-the number as a cell and as a tick on the grid. Beside it, the reading shows
-the selected term. Switch the calculation to compare the shortened proof,
-the original proof or a worked quadratic character. On a phone the verdict appears
-above the drawing. Tap any result under Compare to inspect that number.
-Use Explore further for cell layers, prime gaps, full sums, prime counting,
-zero ordinates, theta lifts, the proof guide and dated sources.
+Enter a tick and a grid endpoint and press Apply. The view controls sit at
+the bottom of a phone and along the left edge of a wider screen.
+Pulse draws the cell, marks the tick and explains its contribution.
+Copies compares the central unit of an odd prime cell with one grid step.
+At 83 of 100, choose 83 copies. The rows end at 1 and 0.83. Switch to
+Membrane scale and both rows end at 0.83.
+Theta lifts counts whole prime factors in a worked determinant. Step from
+one lift to three and select Bound the sum to follow the two estimates.
+Inspect shows the exact term and lets you change the calculation. Compare
+ticks selects another prime on the same grid. Tools contains cell layers,
+prime gaps, full sums, prime counts, zeta zeros, the proof guide and sources.
+Long calculations and references scroll within the current view.
 The Commands control accepts an integer or an action. Workspace options
 contains appearance settings, examples, download, share and JSON import/export.
 Version 2 restores the number and cutoff from original version 1 workspaces.

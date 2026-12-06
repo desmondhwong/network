@@ -91,36 +91,38 @@ const powerText=({base,exponent})=>String(base)+(exponent===1?'':'<sup>'+exponen
 
 function cellReading(t) {
   if (t.n===0n) return 'The empty cell marks the origin. Prime counting starts at 2.';
-  if (t.n===1n) return 'The one-unit cell is the building block for the other cells. Its von Mangoldt weight is zero.';
-  if (!t.power) return 'This composite cell has at least two different prime factors. Only powers of a single prime have a von Mangoldt weight, so its weight is zero.';
+  if (t.n===1n) return 'One unit is the building block of a cell. Its prime-power weight is zero.';
+  if (!t.power) return 'This flat cell represents a composite with at least two distinct prime factors. Its prime-power weight is zero.';
   const {base,exponent}=t.power;
-  if (exponent>1) return 'This composite cell is the prime power '+math(pretty(t.n)+' = '+powerText(t.power))+'. Its arithmetic weight is '+math('log '+base)+', the logarithm of the base prime counted once.';
-  if (base===2n) return 'The paired cell is the base prime 2. Its von Mangoldt weight is '+math('log 2')+'.';
+  if (exponent>1) return 'This flat cell represents '+math(pretty(t.n)+' = '+powerText(t.power))+'. The proof counts the base prime once, giving weight '+math('log '+base)+'.';
+  if (base===2n) return 'Two paired units form the cell for 2. This prime gives weight '+math('log 2')+'.';
   const lobe=(t.n-1n)/2n;
-  return 'The two lobes and nucleus add up to '+math(pretty(lobe)+' + 1 + '+pretty(lobe)+' = '+pretty(t.n))+'. The nucleus spans '+math('1/'+t.n)+' of the diameter. This prime’s counting weight is '+math('log '+t.n)+'.';
+  return math(pretty(lobe)+' + 1 + '+pretty(lobe)+' = '+pretty(t.n))+'. The central unit is the nucleus. It spans '+math('1/'+t.n)+' of the cell. At grid scale it spans one step, '+math(rational(1n,t.x))+' of the membrane.';
 }
 
 function membraneReading(t) {
   if (t.n===0n) return 'Tick 0 sits at the left edge. Its reciprocal height 1/0 is undefined.';
-  if (t.distance<0n) return 'Tick '+pretty(t.n)+' lies '+pretty(-t.distance)+' ticks beyond this membrane. The sum stops at '+pretty(t.x)+'.';
-  if (t.distance===0n) return 'This tick sits at 1, the right edge. The remaining width and the area are both zero.';
+  if (t.distance<0n) return 'This tick lies '+pretty(-t.distance)+' grid '+(-t.distance===1n?'step':'steps')+' past the endpoint. The sum stops at '+pretty(t.x)+'.';
+  if (t.distance===0n) return 'The tick sits at 1. The rectangle between it and the endpoint has zero width, so its area is zero.';
   const coordinate=t.address.endsWith('…')?rational(t.n,t.x)+' ('+t.address+')':t.address;
-  return 'At '+math(coordinate)+', the edge is '+pretty(t.distance)+' tick'+(t.distance===1n?'':'s')+' away. Width '+math(t.width)+' times height '+math('1/'+t.n)+' gives an area of '+math(t.area)+'.';
+  const mark=t.power?.exponent===1?'Prime pulse':'Tick';
+  return mark+' at '+math(coordinate)+', '+pretty(t.distance)+' '+(t.distance===1n?'step':'steps')+' from the endpoint. The remaining width times the reciprocal height gives '+math(t.width+' × 1/'+t.n+' = '+t.area)+'.';
 }
 
 function verdict(t) {
   switch(t.status) {
-    case 'origin': return ['The origin contributes zero','The sum runs over positive integers. Tick 0 provides the origin of the membrane.'];
-    case 'unit': return ['The unit contributes zero','One has no prime base. The prime-power weight at this tick is zero.'];
-    case 'outside': return [pretty(t.n)+' is outside the sum','The selected cutoff is '+pretty(t.x)+'. This tick enters the range only when the cutoff reaches it.'];
-    case 'endpoint': return ['The endpoint contributes zero','The distance from this tick to the edge is zero, so its smoothed contribution vanishes.'];
-    case 'mixed': return [pretty(t.n)+' contributes zero','Its prime factors include more than one distinct prime. The von Mangoldt weight counts only primes and their powers.'];
-    case 'residue': return [pretty(t.n)+' contributes zero','The proof counts selected prime powers. Dividing a qualifying tick by 18,480 leaves remainder 1. This tick leaves remainder '+pretty(t.residue)+'.'];
-    case 'character': return [pretty(t.n)+' contributes zero',(t.model==='short'?'This tick passes the remainder test. ':'')+'Its quadratic character is +1, which makes the multiplier 1 − χ equal zero.'];
+    case 'origin': return ['The origin contributes zero','The sum starts at tick 1.'];
+    case 'unit': return ['The unit contributes zero','1 has no prime base to count.'];
+    case 'outside': return ['Outside the sum','This tick lies past the endpoint '+pretty(t.x)+'.'];
+    case 'endpoint': return ['The endpoint contributes zero','The remaining width is zero.'];
+    case 'mixed': return [pretty(t.n)+' contributes zero','This number has two or more distinct prime factors.'];
+    case 'residue': return [pretty(t.n)+' contributes zero','Dividing by 18,480 leaves '+pretty(t.residue)+'. Only 1 passes.'];
+    case 'character': return [pretty(t.n)+' contributes zero','The field gives character +1, so its multiplier is 0.'];
     default: {
-      const title=pretty(t.n)+' contributes to the sum';
-      if(t.model==='original') return [title,'The original ramp counts every prime power below the edge. Multiply the cell’s logarithmic weight by '+pretty(t.x)+' times its membrane area.'];
-      return [title,(t.model==='short'?'Its remainder is 1 modulo 18,480. ':'')+'Its quadratic character is '+symbolText(t.symbol)+', so the sum takes '+(t.symbol===0?'one copy':'two copies')+' of the prime weight times the membrane area.'];
+      const title=pretty(t.n)+' contributes';
+      if(t.model==='original') return [title,'The ramp counts '+(t.power.exponent===1?'this prime':'this prime power')+' below the endpoint.'];
+      const factor=t.symbol===0?'once':'twice';
+      return [title,(t.model==='short'?'Remainder 1 passes. ':'')+'The field counts its weight '+factor+'.'];
     }
   }
 }
@@ -130,15 +132,15 @@ function readingModel(t) {
   let example='';
   if((t.model==='short'||t.model==='gaussian') && t.power?.exponent===1 && t.n>2n) {
     const lobe=(t.n-1n)/2n, odd=lobe%2n===1n;
-    example='Each lobe of '+pretty(t.n)+' contains '+pretty(lobe)+' units. '+(odd?'Odd lobes give remainder 3 modulo 4. This prime stays prime in the Gaussian integers (it is inert), so its Gaussian multiplier is 2.':'Even lobes give remainder 1 modulo 4. This prime splits in the Gaussian integers, so its Gaussian multiplier is zero.')+' The shortened proof uses a separate remainder-1 test modulo 18,480 and a character for the field chosen by d.';
+    example=(odd?'Odd lobes give remainder 3 modulo 4. In the Gaussian example this prime stays prime and counts twice.':'Even lobes give remainder 1 modulo 4. In the Gaussian example this prime splits and has zero weight.')+' The shortened proof uses a different field and requires remainder 1 modulo 18,480.';
   }
-  return '<div class="reading-model"><label><span>Prime sum</span><select data-reading-model>'+options+'</select></label>'+(example?'<p>'+example+'</p>':'')+'</div>';
+  return '<div class="reading-model"><label><span>Prime sum</span><select data-reading-model>'+options+'</select></label></div>'+(example?'<details data-open-key="readingGaussian" class="reading-detail"><summary>Why do odd lobes matter?</summary><p>'+example+'</p></details>':'');
 }
 
 function calculation(t) {
   const a=t.power?'log '+t.power.base:'0', inRange=t.n>=1n&&t.n<=t.x;
   const row=(name,value)=>'<dt>'+name+'</dt><dd>'+value+'</dd>';
-  const areaRow=row('Smoothing area (1 − k/X)/k',t.area??'Outside the positive range'), weightRow=row('Prime-power weight Λ(k)',a);
+  const areaRow=row('Smoothing area · 1/k − 1/X',t.area??'Outside the positive range'), weightRow=row('Prime-power weight Λ(k)',a);
   let intro, rows, product, note, source;
   if(t.model==='original') {
     intro='The original ramp at tick k is X/k − 1. Multiply its Epsilon area by X, then by the cell’s prime-power weight. Here log is the natural logarithm.';
@@ -157,7 +159,7 @@ function calculation(t) {
     source=short?link('outline','Rubinstein, §2',7):link('planat','Planat’s worked character examples');
   }
   const formula=t.status==='origin'?'k = 0 is outside the summation range.':!inRange?'k > X, outside the summation range.':product+' = '+(t.status==='admitted'?t.coefficient+' × '+a:'0');
-  return '<details data-open-key="readingCalculation" class="reading-detail"><summary>See the term calculation</summary><p>'+intro+'</p><dl>'+rows+'</dl><p class="reading-expression">'+math(formula)+'</p><p>'+note+'</p>'+source+'</details>';
+  return '<details data-open-key="readingCalculation" class="reading-detail"><summary>Term calculation</summary><p>'+intro+'</p><dl>'+rows+'</dl><p class="reading-expression">'+math(formula)+'</p><p>'+note+'</p>'+source+'</details>';
 }
 
 function proofBridge(model) {
@@ -169,17 +171,26 @@ function proofBridge(model) {
   const teaching=model==='short'?'':'<p>This small-character example shows how primes receive different weights. The following argument uses a family of fields chosen in the shortened proof and its congruence filter.</p>';
   return '<details data-open-key="readingBridge" class="reading-detail reading-bridge"><summary>How does a sum locate a zero?</summary>'+teaching+'<ol>'+
     '<li><strong>Count the pulses.</strong> Add the surviving weighted areas up to a moving edge X. Subtract the smooth trend and its field-dependent constant. What remains is the prime-counting error for this particular sum.</li>'+
-    '<li><strong>Bound the excess.</strong> In the proof, theta lifts are transformations that repeat prime divisibility. A chain of roughly √X lifts amplifies an excess. Independent upper and lower estimates for the same squared volume limit how large that excess can be.</li>'+
+    '<li><strong>Repeat the divisibility.</strong> Each theta lift adds forced prime factors to a determinant. In the worked example, 11 occurs 18, then 36, then 54 times. Each factor is one whole 11-cell in the picture. Its two lobes still add up with the nucleus to 11.</li>'+
+    '<li><strong>Bound the excess.</strong> A chain of about √X lifts repeats the surplus above a baseline. The proof also bounds the size of that same determinant independently. Subtract the common baseline from both estimates to bound the surplus in the weighted prime sum.</li>'+
     '<li><strong>Rule out a zero.</strong> A zeta zero is an input where the zeta function equals zero. Its real part controls the size of an oscillation in the prime count. A zero to the right of ½ would produce an oscillation too large for the bound. Could other terms cancel it? Choosing a suitable quadratic field keeps its signal visible. More precisely, the signal is a pole, a singularity in a transform of the counting error. Landau’s positivity argument excludes that pole, and the functional equation covers the reflected half of the strip.</li></ol>'+
-    '<p>The cells identify the integers and their prime bases. The Epsilon rectangle supplies the exact smoothing area. The estimates above concern the entire family of sums as the cutoff grows.</p>'+link('outline','Read the analytic reduction',9)+' '+link('inequality','Read the formal comparison')+'</details>';
+    '<p>For each allowed field and each fixed η &gt; 0, the centered sum is at most X<sup>−½+η</sup> once X is sufficiently large. Here η is freedom in the exponent. Grid epsilon is the measured step 1/X.</p>'+link('outline','Rubinstein, §§2–4',8)+' '+link('inequality','Read the formal comparison')+'</details>';
 }
 
-export function renderReading(host,ctx) {
+const modelLabels={
+  short:'Shortened proof',original:'Original ramp',gaussian:'Gaussian sum',
+  char3:'Character mod 3',char5:'Character mod 5',char8:'Real field mod 8',charNeg8:'Imaginary field mod 8'
+};
+
+// The Field and Inspect panes can mount these independently. Both use the
+// same exact term calculation and the model selected in the workspace.
+export function renderReading(host,ctx,part='all') {
   let t;
   const model=Object.hasOwn(sumModels,ctx.state.proof?.model)?ctx.state.proof.model:'short';
   try { t=readTerm(ctx.state.selected,ctx.state.r,ctx.state.proof?.d??9239,ctx.state.cutoff,model); }
   catch(error) {
-    host.innerHTML='<section class="term-reading"><div class="reading-verdict"><h2>Proof contribution unavailable</h2><p data-message></p></div><div class="reading-evidence">'+action('reset','Use auxiliary prime 9239')+'</div></section>';
+    const group=part==='evidence'?'reading-evidence':'reading-verdict';
+    host.innerHTML='<section class="term-reading"><div class="'+group+'"><h2>Proof contribution unavailable</h2><p data-message></p>'+action('reset','Use auxiliary prime 9239')+'</div></section>';
     host.querySelector('[data-message]').textContent=error.message;
     const fix=()=>ctx.update({proof:{...ctx.state.proof,d:9239}});
     const button=host.querySelector('button');button.addEventListener('click',fix);
@@ -187,12 +198,16 @@ export function renderReading(host,ctx) {
   }
   const [heading,reason]=verdict(t);
   const within=t.x<=BigInt(SUM_LIMIT);
-  const coefficient=t.status==='admitted'?'<p class="reading-expression">'+math(t.coefficient+' × log '+t.power.base)+'</p>':'';
-  const modelLabel=model==='short'?'Shortened proof':model==='original'?'Original proof':sumModels[model]+' example';
-  host.innerHTML='<section class="term-reading" aria-label="This tick in the proof"><div class="reading-verdict"><header><p class="reading-label">'+modelLabel+' · term in the sum</p><h2>'+heading+'</h2></header>'+
-    '<p class="reading-reason">'+reason+'</p>'+coefficient+
-    '</div><div class="reading-evidence"><dl class="reading-relations"><div><dt>Prime Cell</dt><dd>'+cellReading(t)+'</dd></div><div><dt>Epsilon address</dt><dd>'+membraneReading(t)+'</dd></div></dl>'+
-    readingModel(t)+calculation(t)+proofBridge(model)+'<div class="reading-actions">'+action('sum',within?'Inspect the full sum':'Open a 1,000,000-tick example')+action('route','Follow the proof')+'</div></div></section>';
+  const summary='<div class="reading-verdict"><header><h2>'+heading+'</h2><span class="reading-label">'+modelLabels[model]+'</span></header><p class="reading-reason">'+reason+'</p></div>';
+  if(part==='verdict') {
+    host.innerHTML='<section class="term-reading" aria-label="Selected term">'+summary+'</section>';
+    return;
+  }
+  const result=t.status==='admitted'?math(t.coefficient+' × log '+t.power.base):t.status==='outside'?'Outside the sum':math('0');
+  host.innerHTML='<section class="term-reading" aria-label="This tick in the proof">'+(part==='all'?summary:'')+
+    '<div class="reading-evidence"><dl class="reading-relations"><div><dt>Cell</dt><dd>'+cellReading(t)+'</dd></div>'+
+    '<div><dt>Grid</dt><dd>'+membraneReading(t)+'</dd></div><div><dt>Term</dt><dd><strong>'+result+'</strong>. '+reason+'</dd></div></dl>'+
+    readingModel(t)+calculation(t)+proofBridge(model)+'<div class="reading-actions">'+action('sum',within?'Inspect the full sum':'Open a 1,000,000-tick example')+action('lifts','Explore theta lifts')+action('route','Follow the proof')+'</div></div></section>';
   function onClick(e) {
     const disclosure=e.target.closest('summary')?.parentElement;
     if(disclosure?.dataset.openKey && !e.defaultPrevented) {
@@ -207,7 +222,8 @@ export function renderReading(host,ctx) {
       if(t.d)patch.d=Number(t.d);
       if(t.n<=100000000000000n)patch.termK=Number(t.n);
       ctx.openTool('proof',patch);
-    } else ctx.openTool('proof',{tab:'route',edition:model==='original'?'original':'short',step:0});
+    } else if(control.dataset.readingAction==='lifts') ctx.openTool('proof',{tab:'lifts'});
+    else ctx.openTool('proof',{tab:'route',edition:model==='original'?'original':'short',step:0});
   }
   const selector=host.querySelector('[data-reading-model]');
   function changeModel() {

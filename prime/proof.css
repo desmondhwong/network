@@ -81,3 +81,31 @@ body[data-frame=zen] .proof-route-meta { border:0;padding:0 }
 
 .proof-connection { border-inline-start:2px solid var(--accent);padding-inline-start:.75rem }
 .proof-heading h2 { font-size:1.28rem;margin:0 0 .3rem }
+
+#lifts { padding:.6rem clamp(.65rem,2vw,1rem) }
+.lift-bench { width:100%;max-inline-size:48rem;min-width:0;margin-inline:auto;display:grid;gap:.5rem;align-content:start }
+.lift-bench p,.lift-bench figure { margin:0 }
+.lift-tabs,.lift-inputs,.lift-stages,.lift-inputs label,.lift-totals { display:flex;align-items:center }
+.lift-tabs { border-bottom:1px solid var(--line);gap:.2rem }
+.lift-bench .lift-tabs button { background:transparent;border:0;border-radius:0;border-bottom:2px solid transparent;padding:.45rem .55rem }
+.lift-bench .lift-tabs button[aria-pressed=true] { color:var(--accent);border-bottom-color:currentColor }
+.lift-inputs { flex-wrap:wrap;justify-content:space-between;gap:.25rem .5rem }
+.lift-inputs label,.lift-stages { gap:.25rem }
+.lift-bench .lift-stages button { min-width:2.35rem;padding:.3rem .4rem }
+.lift-stages [aria-pressed=true] { color:var(--accent);border-color:currentColor;background:var(--soft);font-weight:650 }
+.lift-layers { display:block;width:100%;max-height:9rem }
+.lift-rule { fill:none;stroke:var(--line);vector-effect:non-scaling-stroke }
+.lift-row { color:var(--ink) }
+.lift-row.current { color:var(--accent) }
+.lift-row text { fill:currentColor;font:14px var(--mono);dominant-baseline:middle }
+.lift-totals { gap:.5rem 1rem;flex-wrap:wrap;padding:.35rem 0;justify-content:space-between }
+.lift-totals span { display:flex;align-items:baseline;gap:.45rem }
+.lift-totals b,.lift-equation { color:var(--ink);font-family:var(--mono) }
+.lift-equation { border-inline-start:2px solid var(--accent);padding:.4rem .6rem;background:var(--soft);overflow-wrap:anywhere }
+.lift-bench>[data-pact=cancel-main] { justify-self:start }
+.lift-details { border-top:1px solid var(--line) }
+.lift-details summary { padding:.45rem 0;cursor:pointer }
+.lift-details p { margin:.4rem 0 .65rem }
+.lift-bench .proof-ref { margin:.12rem .55rem .12rem 0 }
+.lift-bench :is(.lift-tabs,.lift-stages) button:focus-visible { outline-offset:-3px }
+body[data-frame=zen] .lift-bench .btn { display:inline-flex }

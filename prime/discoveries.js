@@ -89,12 +89,12 @@ export function renderChoices(host,ctx) {
   const model=typeof rawModel==='string'?rawModel:'';
   const current=String(ctx.state.selected);
   const panel=element('section','choices-panel');
-  panel.setAttribute('aria-label','Compare numbers on this grid');
-  const heading=element('h2','','Compare numbers on this grid');
+  panel.setAttribute('aria-label','Compare pulses and contributions');
+  const heading=element('h2','','Compare pulses and contributions');
   const grid=element('div','choices-groups');
   const endBlock=element('section','choices-group');
   const sumBlock=element('section','choices-group');
-  const edgeTitle=element('h3','','Closest to the edge');
+  const edgeTitle=element('h3','','Last prime pulses');
   const sumTitle=element('h3','',model==='short'?'Counted by the proof':model==='original'?'Counted in the original proof':Object.hasOwn(sumModels,model)?'Counted in the teaching example':'Proof contributions');
   const endContent=element('div','choices-content');
   const sumContent=element('div','choices-content');
@@ -123,7 +123,7 @@ export function renderChoices(host,ctx) {
     return b;
   }
   function tryExample(container) {
-    const b=element('button','choices-example',model==='short'?'Try 258,721 at one million ticks':'Try this calculation at one million ticks');
+    const b=element('button','choices-example',model==='short'?'Try 258,721 at one million steps':'Try a million-step grid');
     b.type='button';b.onclick=event=>{
       startExample(ctx,model);
       if(event.detail>0 && matchMedia('(max-width:800px)').matches)ctx.focusVerdict?.();
@@ -153,7 +153,7 @@ export function renderChoices(host,ctx) {
           const gap=X-BigInt(k);
           const group=element('div','choices-pulse');
           group.append(element('span','choices-label',description),
-            pick(k,description,format(gap)+(gap===1n?' tick':' ticks')+' from the edge'));
+            pick(k,description,format(gap)+(gap===1n?' step':' steps')+' from the endpoint'));
           list.append(group);
         };
         if(odd===last) add(last,'Last prime · also has odd lobes');
@@ -180,7 +180,7 @@ export function renderChoices(host,ctx) {
       }
     }
     if(X>BigInt(SUM_LIMIT)) {
-      sumContent.replaceChildren(element('p','choices-note','The complete calculation covers grids of up to 1,000,000 ticks.'));
+      sumContent.replaceChildren(element('p','choices-note','Complete sums run through 1,000,000 steps. You can still inspect one tick here.'));
       tryExample(sumContent);return;
     }
     const key=[X,model,model==='short'?d:''].join('/');
