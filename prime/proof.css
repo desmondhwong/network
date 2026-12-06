@@ -78,3 +78,6 @@ body[data-frame=zen] .proof-index .btn { display:inline }
 body[data-frame=zen] .proof-body,body[data-frame=zen] .proof-visual-grid>.panel { border-color:transparent;background:transparent }
 body[data-frame=zen] .proof-route-body { grid-template-columns:minmax(0,1fr) }
 body[data-frame=zen] .proof-route-meta { border:0;padding:0 }
+
+.proof-connection { border-inline-start:2px solid var(--accent);padding-inline-start:.75rem }
+.proof-heading h2 { font-size:1.28rem;margin:0 0 .3rem }

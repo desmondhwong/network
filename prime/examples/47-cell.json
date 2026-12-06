@@ -1,6 +1,6 @@
 {
   "format": "prime-workspace",
-  "version": 1,
+  "version": 2,
   "edition": "2026-12-06",
   "workspace": {
     "view": "cells",
@@ -10,6 +10,8 @@
     "epsilon": {},
     "proof": {},
     "theme": "system",
-    "frame": "ordinary"
+    "frame": "ordinary",
+    "cutoff": "1000000",
+    "detail": null
   }
 }

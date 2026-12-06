@@ -1,5 +1,14 @@
 // Stable release references. Every source panel resolves to this edition of the instrument.
 export const EDITION = '2026-12-06';
+export const sumModels = {
+  short:'Shortened · inert-prime sum',
+  original:'Original · centered ramp',
+  gaussian:'Gaussian · character mod 4',
+  char3:'Worked character mod 3',
+  char5:'Worked character mod 5',
+  char8:'Worked χ₈ · real field',
+  charNeg8:'Worked χ₋₈ · imaginary field'
+};
 const base = 'https://math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/';
 const commit = '72fead102f663d5c7a407964a13dc0cf9d977207';
 export const sources = {

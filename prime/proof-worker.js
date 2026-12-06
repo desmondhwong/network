@@ -56,7 +56,7 @@ export function validD(d) {
   if (d % Q !== 9239 || primePower(d)[1] !== 1) throw new RangeError('d must be prime and congruent to 9239 modulo 18480.');
 }
 
-const teachingCharacters = {
+export const teachingCharacters = {
   gaussian: [0, 1, 0, -1],
   char3: [0, 1, -1],
   char5: [0, 1, -1, -1, 1],

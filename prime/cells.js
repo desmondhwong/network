@@ -117,6 +117,7 @@ function chosen(value, target) { return value === target ? ' selected' : ''; }
 
 function makeScene(root, inspected, opts, width, height, ink) {
   const shapes = [], cx = width / 2, cy = height / 2;
+  const gradient = opts.embedded ? 'mem-depth-' : 'pc-fill-';
   const diameter = Math.min(width * .76, height * .82);
   const basis = opts.mode === 'relative' ? BigInt(opts.basis) : root;
   const unit = diameter * (opts.zoom / 100) / Math.max(1, Number(basis));
@@ -134,7 +135,7 @@ function makeScene(root, inspected, opts, width, height, ink) {
     const edge = active ? ink.selection : color;
     const attrs = `stroke="${edge}" stroke-width="${active ? 2.4 : 1.35}" data-cell-path="${path}"`;
     if (r <= 12000) {
-      shapes.push(c(x(center),cy,r,`fill="url(#pc-fill-${Math.min(6,colorIndex(n))})" ${attrs}`));
+      shapes.push(c(x(center),cy,r,`fill="url(#${gradient}${Math.min(6,colorIndex(n))})" ${attrs}`));
     } else {
       // Compute the visible edge relative to its integer endpoint before display projection.
       for (const [side, dir] of [[left,1],[right,-1]]) {
@@ -172,7 +173,7 @@ function makeScene(root, inspected, opts, width, height, ink) {
       }
       return;
     }
-    if (unit < 3) {
+    if (unit < (opts.embedded ? 1.35 : 3)) {
       shapes.push(line(Math.max(-1,left),cy,Math.min(width+1,right),cy,`stroke="${ink.edge}" stroke-width="1.7" data-cell-path="${path}"`));
       return;
     }
@@ -196,8 +197,18 @@ function makeScene(root, inspected, opts, width, height, ink) {
   grid += line(cx,0,cx,height,`stroke="${ink.grid}" stroke-width=".9" stroke-dasharray="4 4"`);
   draw(root,0n,'');
   if (!root) shapes.push(`<text x="${cx}" y="${cy}" fill="${ink.edge}" text-anchor="middle" font-family="system-ui,sans-serif">0 units</text>`);
-  const defs = opts.colors.map((color,i)=>`<radialGradient id="pc-fill-${i}"><stop offset="0" stop-color="${color}" stop-opacity=".015"/><stop offset=".78" stop-color="${color}" stop-opacity=".075"/><stop offset="1" stop-color="${color}" stop-opacity=".32"/></radialGradient>`).join('');
+  const defs = opts.colors.map((color,i)=>`<radialGradient id="${gradient}${i}"><stop offset="0" stop-color="${color}" stop-opacity=".015"/><stop offset=".78" stop-color="${color}" stop-opacity=".075"/><stop offset="1" stop-color="${color}" stop-opacity=".32"/></radialGradient>`).join('');
+  if (opts.embedded) return `<defs>${defs}</defs>${shapes.join('')}`;
   return `<svg class="pc-plot" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${attr(desc)}" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><title>${title}</title><desc>${desc}</desc><defs>${defs}</defs><rect width="100%" height="100%" fill="${ink.base}"/>${grid}${shapes.join('')}</svg>`;
+}
+
+// Identical unit placement and display reduction in the workbench and on its rail.
+export function membraneGlyph(n, size, ink, nucleus, colors) {
+  return makeScene(n, nodeAt(n, nucleus ? 'N' : ''), {
+    embedded: true, anchor: 0n, mode: 'recursive',
+    zoom: nucleus ? Math.max(100, Number(n) * 11) : 100,
+    colors: validPalette(colors) ? colors : palettes.instrument
+  }, size, size, ink);
 }
 
 export function renderCells(host, ctx) {
@@ -230,7 +241,7 @@ export function renderCells(host, ctx) {
   }
   function persist() {
     const cache = [...factorsByValue.entries()].at(-1);
-    ctx.state.cell = {...opts, factorization: cache && {n:cache[0], f:cache[1].map(String)}};
+    ctx.state.cell = {...ctx.state.cell, ...opts, factorization: cache && {n:cache[0], f:cache[1].map(String)}};
     ctx.save();
   }
   function colors() {

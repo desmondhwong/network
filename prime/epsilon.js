@@ -235,6 +235,8 @@ function cylinderCuts(peaks,r,result,window,selected) {
 
 export function renderEpsilon(host,ctx) {
   let mounted=true;
+  const inline=typeof ctx.openTool==='function';
+  const pick=value=>inline?ctx.select(String(value)):ctx.select(String(value),'epsilon');
   const get=()=>ctx.state.epsilon && typeof ctx.state.epsilon==='object' ? ctx.state.epsilon : {};
   const save=fields=>{Object.assign(ctx.state.epsilon,fields);ctx.save();};
   const rNow=()=>safeR(ctx.state.r)?Number(ctx.state.r):6;
@@ -267,8 +269,8 @@ export function renderEpsilon(host,ctx) {
     const focused=focusKey ? active.dataset[focusKey] : null;
     const draft=focusKey==='epInput'?active.value:null;
     const scopedPath=path.length?combined(path,r):'0';
-    host.innerHTML = '<section class="ep-work"><header class="ep-heading"><h1>Epsilon</h1><p>Measure prime positions and gaps on a decimal grid.</p></header>'+
-      '<div class="ep-toolbar"><form data-ep-form="resolution"><label>Decimal places <input data-ep-input="resolution" type="number" min="1" max="24" step="1" required value="'+r+'"></label><button class="primary" type="submit">Compute last pulse</button></form>'+
+    host.innerHTML = '<section class="ep-work'+(inline?' ep-inline':'')+'">'+(inline?'':'<header class="ep-heading"><h1>Epsilon</h1><p>Measure prime positions and gaps on a decimal grid.</p></header>')+
+      '<div class="ep-toolbar"><form data-ep-form="resolution">'+(inline?'<span class="ep-muted">Decimal grid · '+number(X)+' ticks</span><input type="hidden" value="'+r+'">':'<label>Decimal places <input data-ep-input="resolution" type="number" min="1" max="24" step="1" required value="'+r+'"></label>')+'<button class="primary" type="submit">'+(inline?'Recalculate endpoints':'Compute last pulse')+'</button></form>'+
       (running?action('stop','Stop calculation'):'')+
       '<label>Track <select aria-label="Track" data-ep-opt="track"><option value="ordinary" '+(track===normal?'selected':'')+'>Ordinary primes</option><option value="gaussian" '+(track===gaussian?'selected':'')+'>Odd-lobe primes</option></select></label></div>'+
       '<div class="split ep-split"><div class="ep-main"><section class="panel ep-plot"><div class="panel-head"><h2>Prime membrane</h2><span class="ep-code">ε = '+decimal(1n,r)+'</span></div>'+
@@ -288,9 +290,9 @@ export function renderEpsilon(host,ctx) {
       '</section></div><aside class="inspector ep-aside"><h2>Endpoint</h2><p class="ep-muted">'+trackName(track)+(result && result.r!==r?' · previous run, '+result.r+' places':' · '+r+' places')+'</p>'+resultMetrics(result,track)+
       '<p class="ep-status" aria-live="polite">'+(localMessage||statusText||(running?running.progress:result?'Complete · '+result.tested+' candidates checked.':'Idle.'))+'</p>'+
       (result?'<div class="ep-button-row">'+action('csv','Export results CSV')+'</div>':'')+
-      '<hr><h2>Inspect a tick</h2><form class="ep-inspect" data-ep-form="selection"><label>Integer <input type="text" inputmode="numeric" data-ep-input="selected" required pattern="[0-9]+" value="'+sp+'"></label><button type="submit">Select</button></form>'+
+      '<hr><h2>'+(inline?'Tick '+number(sel??0n):'Inspect a tick')+'</h2>'+(inline?'':'<form class="ep-inspect" data-ep-form="selection"><label>Integer <input type="text" inputmode="numeric" data-ep-input="selected" required pattern="[0-9]+" value="'+sp+'"></label><button type="submit">Select</button></form>')+
       '<div class="ep-button-row">'+action('prev','Previous prime',sel===null||sel<=2n?'disabled':'')+action('next','Next prime',sel===null||sel>=X-1n?'disabled':'')+'</div>'+
-      selectedDetails(sel,r)+'<div class="ep-button-row">'+action('cell','Open cell')+action('proof','Inspect in proof',sel===null||sel<1n||sel>=X||X>BigInt(TERM_LIMIT)?'disabled':'')+'</div>'+
+      selectedDetails(sel,r)+(inline?'':'<div class="ep-button-row">'+action('cell','Open cell')+action('proof','Inspect in proof',sel===null||sel<1n||sel>=X||X>BigInt(TERM_LIMIT)?'disabled':'')+'</div>')+
       (X>BigInt(TERM_LIMIT)?'<p class="ep-muted">The proof inspector supports cutoffs through 10¹⁴.</p>':X>BigInt(SUM_LIMIT)?'<p class="ep-muted">The single-term inspector can use this grid. The full proof sum supports cutoffs through 10⁶.</p>':'')+'</aside></div></section>';
     if(focusKey) {
       const element=[...host.querySelectorAll('input,select,button,[data-ep-select]')].find(el=>el.dataset[focusKey]===focused && !el.disabled);
@@ -310,7 +312,7 @@ export function renderEpsilon(host,ctx) {
     if(form.dataset.epForm==='selection'){
       const k=tick(form.querySelector('input').value);
       if(k===null || k>=power(rNow())){localMessage='Choose an integer from 0 to '+(power(rNow())-1n)+'.';draw();return;}
-      ctx.select(String(k),'epsilon');return;
+      pick(k);return;
     }
     const places=Number(form.querySelector('input').value);
     if(!safeR(places)){localMessage='Use a whole number from 1 through 24.';draw();return;}
@@ -334,7 +336,7 @@ export function renderEpsilon(host,ctx) {
   function onClick(event) {
     const el=event.target.closest('[data-ep],[data-ep-select]');
     if(!el||el.disabled)return;
-    if(el.dataset.epSelect){ctx.select(el.dataset.epSelect,'epsilon');return;}
+    if(el.dataset.epSelect){pick(el.dataset.epSelect);return;}
     const cmd=el.dataset.ep,r=rNow(),X=power(r),sel=tick(ctx.state.selected),data=get();
     const last=results.get(Number(data.computedR)),track=data.track===gaussian?gaussian:normal;
     localMessage='';
@@ -342,14 +344,14 @@ export function renderEpsilon(host,ctx) {
     if(cmd==='origin'||cmd==='end'){save({window:cmd});draw();return;}
     if(cmd==='pick-last'||cmd==='pick-prev'){
       if(!last)return;
-      ctx.select(last[track][cmd==='pick-last'?0:1],'epsilon');return;
+      pick(last[track][cmd==='pick-last'?0:1]);return;
     }
     if(cmd==='prev'||cmd==='next'){
       if(sel===null)return;
       const move=cmd==='prev'?previousPrime:nextPrime;
       let dest=move(sel);
       while(dest!==null && dest<X && track===gaussian && dest%4n!==3n)dest=move(dest);
-      if(dest!==null&&dest<X)ctx.select(dest.toString(),'epsilon');
+      if(dest!==null&&dest<X)pick(dest);
       else {localMessage='No further '+trackName(track).toLowerCase()+' on this grid.';draw();}
       return;
     }
@@ -392,8 +394,12 @@ export function renderEpsilon(host,ctx) {
   host.addEventListener('submit',onSubmit);host.addEventListener('change',onChange);
   host.addEventListener('click',onClick);host.addEventListener('toggle',onToggle,true);
   draw();
-  const restore=Number(get().computedR);
-  if(safeR(restore)&&restore===rNow()&&!results.has(restore)&&!running)compute(restore);
+  if(inline && running && running.r!==rNow())stopJob();
+  const restore=inline?rNow():Number(get().computedR);
+  if(safeR(restore)&&restore===rNow()&&!running) {
+    if(!results.has(restore))compute(restore);
+    else if(inline && get().computedR!==restore){save({computedR:restore,window:'end'});draw();}
+  }
   return ()=>{
     mounted=false;
     if(listener===onActivity)listener=null;

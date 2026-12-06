@@ -1,8 +1,8 @@
-import { EDITION, sources, ordinates, determinant, shortSteps, originalSteps, developments, formalFiles } from './proof-data.js';
-import { SUM_LIMIT, TERM_LIMIT, csvRows } from './proof-worker.js';
+import { readTerm } from './term-reading.js';
+import { EDITION, sources, ordinates, determinant, shortSteps, originalSteps, developments, formalFiles, sumModels as MODELS } from './proof-data.js';
+import { SUM_LIMIT, TERM_LIMIT, csvRows, validD } from './proof-worker.js';
 
 const TABS = {sum:'Prime sums',counts:'Prime counts',zeros:'Zeta zeros',lifts:'Theta lifts',route:'Proof navigator',sources:'Sources'};
-const MODELS = {short:'Shortened · inert-prime sum',original:'Original · centered ramp',gaussian:'Gaussian · character mod 4',char3:'Worked character mod 3',char5:'Worked character mod 5',char8:'Worked χ₈ · real field',charNeg8:'Worked χ₋₈ · imaginary field'};
 const FORMULAS = {
   short:'S<sub>d</sub>(y) = ∑ Λ(k)(1 − χ<sub>d</sub>(k))(1/k − 1/y),  k ≤ y,  k ≡ 1 (mod 18480)',
   original:'F(y) = ∑ Λ(k)(y/k − 1) − y log y + (1 + γ)y',
@@ -74,12 +74,36 @@ function planat(p) {
   return '<details class="panel proof-body" '+(p.matrixShown?'open':'')+'><summary>Rational matrices · Planat’s examples</summary><h3>Correct the denominator</h3><p>The vectors (1, 2)/5 and (4, −2)/5 have Gram determinant 4/25. Applying the row correction U = [[5, 0], [1, 1]] multiplies their squared covolume by det(U)² = 25. The corrected Gram matrix [[5, 1], [1, 1]] has determinant 4.</p><h3>Measure cancellation</h3><form data-form="matrix" class="proof-controls">'+field('Prime p','<select name="matrixPrime">'+opts(Object.fromEntries(primeOptions.map(x=>[x,x])),String(q))+'</select>')+field('Exponent N',num('matrixPower',exponent,1,24))+'<button class="primary">Calculate determinant</button></form><p class="proof-formula">B = [[1, 1], [1, '+String(1n+det)+']]</p><div class="metrics">'+metric('det B',String(det))+metric('Gram determinant',String(det*det))+metric('Entry valuations','0, 0, 0, 0')+'</div><p>All entries are units at '+q+'. Subtraction in the determinant leaves '+q+'<sup>'+exponent+'</sup>. These are exact integer calculations.</p>'+link('planat')+'</details>';
 }
 
-function route(p) {
+function routeSelection(p,ctx,step,edition) {
+  let t;
+  try { t=readTerm(ctx.state.selected,ctx.state.r,p.d??9239,ctx.state.cutoff,edition); } catch { return ''; }
+  const n=fmtBig(t.n), cutoff=fmtBig(t.x);
+  let text;
+  if(edition==='original') {
+    text=step===1?'In the original announcement the ramp X/k − 1 is X times the Epsilon area. At the selected edge '+cutoff+', tick '+n+' adds '+(t.status==='admitted'?'('+t.coefficient+') × log '+t.power.base:'zero')+' to the uncentered sum. The full ramp counts every prime power in range.'
+      :step===3?'A chain of lifts repeats divisibility by a prime. The two lobes inside a Prime Cell describe addition. Repeating whole cells in the lift model represents an exponent in a determinant.'
+      :'The selected cell is a finite example. This original route controls a family of character sums on long windows of cutoffs before drawing its conclusion about zeros.';
+  } else if(step===1) {
+    text=t.status==='admitted'?'Tick '+n+' survives both filters. At the edge '+cutoff+', it adds ('+t.coefficient+') × log '+t.power.base+' to the sum.'
+      :'Tick '+n+' contributes zero at the edge '+cutoff+'. '+(t.status==='residue'?'Its remainder is '+t.residue+'; the sum requires 1.':t.status==='outside'?'It falls past the edge.':t.status==='endpoint'?'The smoothing rectangle has zero width.':t.status==='character'?'Its character multiplier is zero.':'It has no eligible prime-power weight.');
+  } else if([4,5,6,7,10,11,12,13].includes(step)) {
+    text='A prime cell identifies a base prime. In the lift example, repeating an entire 11-cell counts factors of 11 in the Gram determinant. The two lobes inside each cell keep their additive meaning.';
+  } else if([8,9].includes(step)) {
+    text='The membrane lets you measure individual terms and add them at a finite cutoff. The proof compares two estimates for the same volume to control the sum after its expected trend is removed, even as the cutoff grows.';
+  } else {
+    text='A zero away from the critical line would force a disturbance in weighted prime counts. The proof chooses a quadratic field to keep that signal from cancelling, then shows the disturbance is incompatible with the eventual bound.';
+  }
+  return '<p class="proof-connection"><strong>Connection to the instrument.</strong> '+text+'</p>';
+}
+
+const fmtBig=n=>n.toLocaleString('en-US');
+
+function route(p,ctx) {
   const edition=p.edition==='original'?'original':'short', list=edition==='short'?shortSteps:originalSteps;
   const i=okInt(p.step,0,list.length-1,0), row=list[i];
   const diagrams=edition==='short'?['Prime sums and twists','CM derivatives','Lifted forms A + B','Covolume bound C','One-sided bound','Zero exclusion']:['Analytic windows','Theta chain','Cohomological bound','Stepanov balance','Dirichlet GRH'];
   const active=edition==='short'?[5,0,5,0,1,1,1,3,3,4,2,2,2,3,5][i]:[4,0,3,1,2][i];
-  return '<section class="panel proof-body"><div class="proof-controls">'+field('Proof edition','<select data-change="edition">'+opts({short:'Shortened · 25 November',original:'Original · 20 November'},edition)+'</select>')+field('Step','<select data-change="step">'+opts(Object.fromEntries(list.map((x,j)=>[j,(j+1)+'. '+x[0]])),String(i))+'</select>')+'</div><div class="proof-path" role="img" aria-label="Conceptual reading map">'+diagrams.map((x,j)=>'<span class="'+(j===active?'current':'')+'">'+x+'</span>').join('<i>→</i>')+'</div><div class="proof-route-body"><div><small>Step '+(i+1)+' of '+list.length+'</small><h2>'+row[0]+'</h2><p>'+row[1]+'</p><div class="proof-controls">'+button('step-prev','Previous',''+(i===0?'disabled':''))+button('step-next','Next',''+(i===list.length-1?'disabled':''))+button('to-tool','Open '+TABS[row[5]],'data-tool="'+row[5]+'"')+'</div></div><aside class="proof-route-meta"><div>'+row[3]+'</div><div>Related steps '+row[4]+'</div>'+link(edition==='short'?'outline':'roadmap',row[2])+(edition==='short'?'<a class="proof-ref" href="'+formalFiles[i].url+'" target="_blank" rel="noopener">Lean · '+formalFiles[i].name+' ↗</a>':link('checkOriginal'))+'</aside></div></section>'+
+  return '<section class="panel proof-body"><div class="proof-controls">'+field('Proof edition','<select data-change="edition">'+opts({short:'Shortened · 25 November',original:'Original · 20 November'},edition)+'</select>')+field('Step','<select data-change="step">'+opts(Object.fromEntries(list.map((x,j)=>[j,(j+1)+'. '+x[0]])),String(i))+'</select>')+'</div><div class="proof-path" role="img" aria-label="Conceptual reading map">'+diagrams.map((x,j)=>'<span class="'+(j===active?'current':'')+'">'+x+'</span>').join('<i>→</i>')+'</div><div class="proof-route-body"><div><small>Step '+(i+1)+' of '+list.length+'</small><h2>'+row[0]+'</h2><p>'+row[1]+'</p>'+routeSelection(p,ctx,i,edition)+'<div class="proof-controls">'+button('step-prev','Previous',''+(i===0?'disabled':''))+button('step-next','Next',''+(i===list.length-1?'disabled':''))+button('to-tool','Open '+TABS[row[5]],'data-tool="'+row[5]+'"')+'</div></div><aside class="proof-route-meta"><div>'+row[3]+'</div><div>Related steps '+row[4]+'</div>'+link(edition==='short'?'outline':'roadmap',row[2])+(edition==='short'?'<a class="proof-ref" href="'+formalFiles[i].url+'" target="_blank" rel="noopener">Lean · '+formalFiles[i].name+' ↗</a>':link('checkOriginal'))+'</aside></div></section>'+
   '<details class="panel proof-body"><summary>All '+list.length+' steps</summary><ol class="proof-index">'+list.map((s,j)=>'<li>'+button('set-step',s[0],'data-step="'+j+'"')+'</li>').join('')+'</ol></details>';
 }
 
@@ -116,6 +140,7 @@ function calculatorFrame(p,tab,ctx) {
   const y=okInt(p.y,1,SUM_LIMIT,1000000), d=okInt(p.d,9239,SUM_LIMIT,9239);
   const filter=choice(p.filter,{positive:1,excluded:1,all:1},'positive');
   const counts=model==='counts';
+  const sharedCutoff=Number(ctx.state.cutoff||10**ctx.state.r);
   const formula=counts?'π(x) counts primes · θ(x) = ∑ log p · ψ(x) = ∑ Λ(k)':model==='original'?FORMULAS.original:model==='short'?FORMULAS.short:FORMULAS.teaching;
   const selected=Number(ctx.state.selected);
   const k=okInt(p.termK,1,TERM_LIMIT,okInt(selected,1,TERM_LIMIT,258721)), ty=okInt(p.termY,1,TERM_LIMIT,y);
@@ -123,7 +148,7 @@ function calculatorFrame(p,tab,ctx) {
     (counts?'':field('Sum','<select name="model" data-change="model">'+opts(MODELS,model)+'</select>'))+field(counts?'Cutoff x':'Cutoff y',num('y',y,1,SUM_LIMIT))+
     (model==='short'?field('Auxiliary prime d',num('d',d,9239,SUM_LIMIT)):'')+'<button class="primary">Calculate</button></form>'+
     '<p class="proof-formula">'+formula+'</p><div class="proof-presets">'+button('preset','10','data-y="10"')+button('preset','100','data-y="100"')+button('preset','258721','data-y="258721"')+button('preset','258722','data-y="258722"')+button('preset','10⁶','data-y="1000000"')+
-    (ctx.state.r>=1&&ctx.state.r<=6?button('preset','Use Epsilon cutoff','data-y="'+(10**ctx.state.r)+'"'):'')+'</div></section></div>'+
+    (Number.isSafeInteger(sharedCutoff)&&sharedCutoff>=1&&sharedCutoff<=SUM_LIMIT?button('preset','Use membrane cutoff','data-y="'+sharedCutoff+'"'):'')+'</div></section></div>'+
     '<div data-result aria-live="polite"><p>Calculating… '+button('cancel-job','Cancel calculation')+'</p></div>'+
     '<section class="panel proof-body"><h2>Inspect a single tick</h2><form data-form="term" class="proof-controls">'+field('Tick k',num('k',k,1,TERM_LIMIT))+field('Inspector cutoff',num('termY',ty,1,TERM_LIMIT))+'<button class="primary">Inspect tick</button>'+button('selected-term','Use workspace selection')+button('cube','21121³')+'</form><p class="proof-note">Single terms support exact integer inputs through 10¹⁴. Calculated logarithms use binary64. The main sum covers integer cutoffs through 10⁶.</p><div data-term aria-live="polite"></div></section>'+
     '<div class="proof-links">'+(model==='short'?link('outline',7):model==='original'?link('remark',3):counts?link('checkShort'):link('planat'))+'</div>';
@@ -169,12 +194,12 @@ export function renderProof(host,ctx) {
   const key=[model,y,d,filter,page].join('/');
   const tabs=Object.entries(TABS).map(([k,name])=>button('tab',name,'data-tab="'+k+'" aria-pressed="'+(tab===k)+'"')).join('');
   const titles={sum:'Inspect each term in the prime sum used to bound zeros.',counts:'Compare three ways to count primes on a common scale.',zeros:'Compare measured ordinates with a hypothetical off-line zero.',lifts:'Measure repeated prime factors in a three-lift model.',route:'Follow the argument from a prime sum to the critical line.',sources:'Inspect editions, formal checks and written reconstructions.'};
-  host.innerHTML='<section class="proof-work"><header class="proof-heading"><h1>Proof</h1><p>'+titles[tab]+'</p></header><nav class="proof-tabs" aria-label="Proof tools">'+tabs+'</nav>'+
-    (sumTab?calculatorFrame(p,tab,ctx):tab==='zeros'?zeros(p):tab==='lifts'?liftView(p)+planat(p):tab==='route'?route(p):sourceView())+'</section>';
+  host.innerHTML='<section class="proof-work"><header class="proof-heading"><h2>Proof tools</h2><p>'+titles[tab]+'</p></header><nav class="proof-tabs" aria-label="Proof tools">'+tabs+'</nav>'+
+    (sumTab?calculatorFrame(p,tab,ctx):tab==='zeros'?zeros(p):tab==='lifts'?liftView(p)+planat(p):tab==='route'?route(p,ctx):sourceView())+'</section>';
   const root=host.querySelector('.proof-work');
   let worker=null, disposed=false, calcResult=null;
-  const change=(patch,focus='')=>{
-    ctx.update({proof:{...p,...patch}});
+  const change=(patch,focus='',shared={})=>{
+    ctx.update({...shared,proof:{...ctx.state.proof,...patch}});
     if(focus) host.querySelector(focus)?.focus({preventScroll:true});
   };
   const needWorker=()=>{
@@ -209,9 +234,10 @@ export function renderProof(host,ctx) {
     try { needWorker().postMessage(msg); }
     catch(error){const el=root.querySelector(msg.id==='sum'?'[data-result]':'[data-term]');if(el)el.textContent='Worker unavailable. '+error.message;}
   }
-  function selectTerm(k,cutoff) {
-    ctx.state.proof={...p,termK:k,termY:cutoff};
-    ctx.select(String(k),'proof');
+  function selectTerm(k,cutoff,commitCutoff=false) {
+    const patch={selected:String(k)};
+    if(commitCutoff)patch.cutoff=String(cutoff);
+    ctx.update({...patch,proof:{...ctx.state.proof,termK:k,termY:cutoff,...(commitCutoff&&cutoff<=SUM_LIMIT?{y:cutoff,page:0}:{})}});
   }
   if(sumTab) {
     if(cache.has(key)){calcResult=cache.get(key); root.querySelector('[data-result]').innerHTML=sumResult(calcResult,p,tab);}
@@ -227,8 +253,14 @@ export function renderProof(host,ctx) {
     e.preventDefault();
     const data=new FormData(e.target), number=name=>Number(data.get(name));
     switch(e.target.dataset.form) {
-      case 'calc': change({model:data.get('model')||p.model,y:number('y'),d:data.has('d')?number('d'):d,page:0,termY:number('y')},'[name="y"]');break;
-      case 'term': selectTerm(number('k'),number('termY'));break;
+      case 'calc': {
+        const cutoff=number('y'), proposedD=data.has('d')?number('d'):d;
+        if(model==='short') {
+          try { validD(proposedD); } catch(error) {const input=e.target.elements.d;input.setCustomValidity(error.message);input.reportValidity();input.setCustomValidity('');return;}
+        }
+        change({model:data.get('model')||p.model,y:cutoff,d:proposedD,page:0,termY:cutoff},'[name="y"]',{cutoff:String(cutoff)});break;
+      }
+      case 'term': selectTerm(number('k'),number('termY'),true);break;
       case 'matrix': change({matrixPrime:number('matrixPrime'),matrixPower:number('matrixPower'),matrixShown:true},'[name="matrixPower"]');break;
       case 'zero': change({beta:number('beta'),gamma:number('gamma'),zeroCount:number('zeroCount')},'[name="beta"]');break;
       case 'lift': change({m:number('m'),liftPrime:number('liftPrime')},'[name="m"]');break;
@@ -253,10 +285,10 @@ export function renderProof(host,ctx) {
     const step=okInt(p.step,0,list.length-1,0);
     switch(el.dataset.pact) {
       case 'tab':change({tab:el.dataset.tab,page:0},'[data-tab="'+el.dataset.tab+'"]');break;
-      case 'preset':change({y:Number(el.dataset.y),termY:Number(el.dataset.y),page:0},'[name="y"]');break;
+      case 'preset':change({y:Number(el.dataset.y),termY:Number(el.dataset.y),page:0},'[name="y"]',{cutoff:el.dataset.y});break;
       case 'inspect-row':selectTerm(Number(el.dataset.k),y);host.querySelector('[data-form="term"]')?.scrollIntoView({block:'center'});break;
       case 'cell':ctx.select(el.dataset.k,'cells');break;
-      case 'cube':selectTerm(21121**3,21121**3+1);break;
+      case 'cube':selectTerm(21121**3,21121**3+1,true);break;
       case 'selected-term':{
         const k=Number(ctx.state.selected);
         if(!Number.isSafeInteger(k)||k<1||k>TERM_LIMIT)ctx.notify('Select an integer from 1 to 10¹⁴.');

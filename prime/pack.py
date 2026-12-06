@@ -10,7 +10,9 @@ ASSETS = (
     "index.html", "app.js", "style.css", "prime.svg", "math.js",
     "cells.js", "cells.css", "epsilon.js", "epsilon-worker.js", "epsilon.css",
     "proof.js", "proof-worker.js", "proof-data.js", "proof.css",
-    "USAGE.txt", "pack.py", "examples/47-cell.json",
+    "membrane.js", "membrane.css", "term-reading.js", "term-reading.css",
+    "discoveries.js", "discoveries.css", "examples/first-term.json",
+    "examples/prime-power.json", "USAGE.txt", "pack.py", "examples/47-cell.json",
     "examples/83-at-100.json", "examples/million-ticks.json",
 )
 
