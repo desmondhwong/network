@@ -1,0 +1,90 @@
+.pc-workspace { min-width: 0; }
+.pc-heading,.pc-controls,.pc-heading-actions,.pc-field-head,.pc-scale,.pc-inspect-actions,.pc-option-set,.pc-linked,.pc-samples {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem;
+}
+.pc-heading { justify-content: space-between; gap: .8rem; margin-bottom: 1.15rem; }
+.pc-heading h1 { margin: 0; }
+.pc-heading-actions button,.pc-inspect-actions button,.pc-linked button,.pc-options button,.pc-scale button,.pc-samples button { font-size: .81rem; }
+.pc-controls { gap: .45rem; margin-bottom: 1rem; }
+.pc-integer { display: inline-flex; align-items: center; gap: .55rem; }
+.pc-integer input { width: clamp(7.5rem,15vw,13.7rem); min-width: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 4px; padding: .4rem .65rem; font: .875rem/1.45 var(--mono); }
+.pc-controls [type=submit] { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+.pc-samples { margin-left: auto; gap: .24rem; }
+.pc-samples span,.pc-mode-caption,.pc-shortcuts,.pc-path,.pc-subhead,.pc-parent { color: var(--muted); }
+.pc-samples span { font-size: .78rem; padding-right: .3rem; }
+.pc-samples button { font-family: var(--mono); min-width: 2.2rem; padding: .23rem .48rem; }
+.pc-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(15.5rem,23%); gap: 1rem; align-items: start; }
+.pc-layout.pc-wide { grid-template-columns: minmax(0,1fr); }
+.pc-field,.pc-inspector { min-width: 0; }
+.pc-field { overflow: hidden; }
+.pc-field-head { min-height: 4.1rem; padding: .72rem 1rem; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.pc-field-head>div { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .65rem; row-gap: .1rem; }
+.pc-field-head strong { font: 550 1.45rem/1.15 var(--mono); letter-spacing: -.045em; overflow-wrap:anywhere; }
+.pc-field-head div>span:last-child { font-size: .81rem; color: var(--muted); }
+.pc-panel-label { font-size: .78rem; color: var(--muted); }
+.pc-chart { height: clamp(280px, 47vh, 520px); min-width: 0; background: var(--paper); }
+.pc-plot { display: block; width: 100%; height: 100%; }
+.pc-plot [data-cell-path] { cursor: pointer; }
+.pc-plot [data-cell-path]:hover { stroke: var(--accent); stroke-width: 2; }
+.pc-scale { padding: .66rem 1rem; border-block: 1px solid var(--line); font-size: .82rem; }
+.pc-scale>span:first-child { color: var(--muted); }
+.pc-scale label { display: inline-flex; align-items: center; gap: .22rem; }
+.pc-scale input { width: 5.25rem; font: .8rem var(--mono); text-align: right; padding: .34rem .35rem; }
+.pc-scale button { padding: .27rem .55rem; }
+.pc-scale button[aria-label] { min-width: 2rem; }
+.pc-mode-caption { margin-left: auto; font-size: .75rem; overflow-wrap: anywhere; }
+.pc-ruler { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem .9rem; padding: .7rem 1rem; font-size: .8rem; }
+.pc-ruler>span:first-child { color: var(--muted); }
+.pc-ruler .pc-ratio { color: var(--accent); font: 600 .92rem var(--mono); }
+.pc-ruler>span:nth-child(3) { margin-left: auto; color: var(--muted); }
+.pc-ruler svg { width:100%; height:12px; color:var(--muted); }
+.pc-inspector { padding: 1rem; font-size: .875rem; }
+.pc-inspector h3 { font: 520 1.7rem/1.2 var(--mono); margin: .28rem 0 .38rem; letter-spacing: -.055em; overflow-wrap: anywhere; }
+.pc-inspector h3 small { font: .78rem system-ui,sans-serif; letter-spacing: 0; color: var(--muted); }
+.pc-formula { font: 500 1.22rem/1.42 var(--mono); letter-spacing: -.035em; overflow-wrap:anywhere; }
+.pc-path,.pc-parent { font-size: .78rem; margin: .2rem 0; }
+.pc-inspect-actions { gap: .32rem; margin: .7rem 0; }
+.pc-inspect-actions button,.pc-linked button { padding: .25rem .45rem; }
+.pc-inspect-actions [data-cell-action=nucleus] { color: var(--accent); border-color:var(--accent); }
+.pc-readings { margin: .8rem 0 .42rem; padding-top: .45rem; border-top:1px solid var(--line); }
+.pc-readings>div { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: .16rem 0; }
+.pc-readings dt { color:var(--muted); font-size: .81rem; }
+.pc-readings dd { margin: 0; font: .87rem var(--mono); }
+.pc-account { font: .8rem/1.5 var(--mono); padding: .38rem .5rem; background: var(--paper); border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+.pc-subhead { font-size: .78rem; margin: .85rem 0 .24rem; }
+.pc-chain { display:flex; flex-wrap:wrap; gap:.2rem; align-items:center; font:.8rem/1.55 var(--mono); }
+.pc-chain i { font-style: normal; color:var(--muted); }
+.pc-chain button { color:var(--accent); border:0; text-decoration:underline; text-underline-offset:.18em; padding:.06rem .13rem; font:.8rem var(--mono); }
+.pc-linked { margin-top: 1rem; padding-top:.66rem; border-top:1px solid var(--line); }
+.pc-divisors { margin:.6rem 0; }
+.pc-divisors p { overflow-wrap:anywhere; }
+.pc-factor-state:empty { display:none; }
+.pc-options { margin-top:1rem; border-block: 1px solid var(--line); }
+.pc-options>summary { font-size:.87rem; padding:.7rem 0; }
+.pc-options-body { padding-bottom:.7rem; }
+.pc-option-set { margin:.5rem 0; }
+.pc-option-set label { display:inline-flex; align-items:center; gap:.5rem; }
+.pc-swatch input { width:1.75rem; }
+.pc-shortcuts { margin:.7rem 0 0; font-size:.76rem; }
+body[data-frame=reduced] .pc-samples,body[data-frame=reduced] .pc-options:not([open]) { display:none; }
+body[data-frame=zen] .pc-workspace :is(.pc-heading,.pc-controls,.pc-field-head,.pc-scale,.pc-inspector,.pc-options,.pc-ruler) { display:none; }
+body[data-frame=zen] .pc-layout { grid-template-columns:1fr; }
+body[data-frame=zen] .pc-field { border:0; background:transparent; }
+body[data-frame=zen] .pc-chart { height:calc(100dvh - 6rem); }
+@media(max-width:820px) {
+  .pc-layout { grid-template-columns:minmax(0,1fr) minmax(11rem,29%); gap:.6rem; }
+  .pc-inspector { padding:.7rem; }
+  .pc-chart { height:clamp(260px,42vh,410px); }
+}
+@media(max-width:680px) {
+  .pc-layout { grid-template-columns:minmax(0,1fr); }
+  .pc-controls { gap:.3rem; }
+  .pc-samples { width:100%; margin-top:.28rem; }
+  .pc-integer { width:auto; }
+  .pc-controls button { padding:.35rem .45rem; }
+  .pc-chart { height:clamp(230px,74vw,385px); }
+  .pc-heading { margin-bottom:.7rem; }
+  .pc-field-head { min-height:2.75rem; padding:.5rem .65rem; }
+  .pc-scale,.pc-ruler { padding:.55rem .65rem; }
+}
+@media(max-height:550px) and (min-width:681px) { .pc-chart { height:230px; } }

@@ -1,0 +1,37 @@
+Prime
+Cells, Epsilon and the Riemann hypothesis
+Source and proof index edition 2026-12-06
+
+Open https://desmond.network/prime/ to run the published instrument.
+
+Offline use
+Extract this entire archive. Open a terminal in the extracted folder and run
+
+    python3 pack.py --serve
+
+Open http://127.0.0.1:8000/ in a current browser. The static files, calculator
+workers, example investigations and proof index run locally. Stop the local
+server with Ctrl+C. External papers and verification records require a
+connection. ES modules and browser workers require HTTP or HTTPS. No package
+installation or remote service is needed.
+
+Workspace
+Use the three header tabs to carry a selected integer between instruments.
+The Commands control accepts an integer or an action name. Workspace options
+contains appearance settings, examples, download, share and JSON import/export.
+Theme, arrangement, selection and calculator parameters save in browser storage.
+Import one of the JSON files in examples/ to open a worked investigation.
+Export your workspace JSON to resume an investigation on another device.
+An app download contains editable source and the examples, independently of
+your browser's saved workspace. Proof sources are pinned in proof-data.js.
+
+Arithmetic
+Cells and Epsilon test primality through 10^24. Epsilon uses exact integer
+offsets to draw its magnified window. Inspect the method and source links in
+Help and sources. Complete proof sums support cutoffs through 10^6. Individual
+terms support ticks and cutoffs through 10^14. The inspector distinguishes
+exact integer factors and rational weights from rounded logarithmic results.
+The centered shortened sum retains its source-defined constant symbolically.
+
+To regenerate the distribution archive without starting a server, run
+    python3 pack.py

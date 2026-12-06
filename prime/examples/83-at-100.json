@@ -1,0 +1,20 @@
+{
+  "format": "prime-workspace",
+  "version": 1,
+  "edition": "2026-12-06",
+  "workspace": {
+    "view": "epsilon",
+    "selected": "83",
+    "r": 2,
+    "cell": {},
+    "epsilon": {
+      "rectangle": true,
+      "track": "gaussian",
+      "computedR": 2,
+      "window": "end"
+    },
+    "proof": {},
+    "theme": "system",
+    "frame": "ordinary"
+  }
+}

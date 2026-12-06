@@ -1,0 +1,318 @@
+import { EDITION, sources, ordinates, determinant, shortSteps, originalSteps, developments, formalFiles } from './proof-data.js';
+import { SUM_LIMIT, TERM_LIMIT, csvRows } from './proof-worker.js';
+
+const TABS = {sum:'Prime sums',counts:'Prime counts',zeros:'Zeta zeros',lifts:'Theta lifts',route:'Proof navigator',sources:'Sources'};
+const MODELS = {short:'Shortened · inert-prime sum',original:'Original · centered ramp',gaussian:'Gaussian · character mod 4',char3:'Worked character mod 3',char5:'Worked character mod 5',char8:'Worked χ₈ · real field',charNeg8:'Worked χ₋₈ · imaginary field'};
+const FORMULAS = {
+  short:'S<sub>d</sub>(y) = ∑ Λ(k)(1 − χ<sub>d</sub>(k))(1/k − 1/y),  k ≤ y,  k ≡ 1 (mod 18480)',
+  original:'F(y) = ∑ Λ(k)(y/k − 1) − y log y + (1 + γ)y',
+  teaching:'Sχ(y) = ∑ Λ(k)(1 − χ(k))(1/k − 1/y),  k ≤ y'
+};
+const cache = new Map();
+const fmt = n => Number(n).toLocaleString('en-US');
+const sci = n => n===0 ? '0' : Number(n.toPrecision(9)).toString();
+const esc = str => String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const okInt = (v,min,max,def) => Number.isSafeInteger(v) && v>=min && v<=max ? v : def;
+const choice = (v,opts,def) => Object.hasOwn(opts,v) ? v : def;
+const link = (id, page='') => '<a class="proof-ref" href="'+sources[id][1]+(page?'#page='+page:'')+'" target="_blank" rel="noopener">'+sources[id][0]+' ↗</a>';
+const opts = (list,cur) => Object.entries(list).map(([k,v])=>'<option value="'+k+'"'+(k===cur?' selected':'')+'>'+v+'</option>').join('');
+const button = (action,label,attrs='') => '<button type="button" class="btn" data-pact="'+action+'" '+attrs+'>'+label+'</button>';
+const metric = (label,value) => '<div class="metric"><span>'+label+'</span><strong>'+value+'</strong></div>';
+const table = (heads,rows,cap='') => '<div class="proof-scroll"><table>'+ (cap?'<caption>'+cap+'</caption>':'')+'<thead><tr>'+heads.map(x=>'<th scope="col">'+x+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
+const tr = values => '<tr>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+const field = (label,input) => '<label class="proof-control"><span>'+label+'</span>'+input+'</label>';
+const num = (name,v,min,max,step=1) => '<input name="'+name+'" type="number" required min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'">';
+function glyph(x,y,r,p) {
+  const lobe=r*(p-1)/(2*p), offset=r-lobe;
+  return '<g fill="none" stroke="currentColor"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/><circle cx="'+(x-offset)+'" cy="'+y+'" r="'+lobe+'"/><circle cx="'+(x+offset)+'" cy="'+y+'" r="'+lobe+'"/></g>';
+}
+
+function plot(lines, title, labels, domain, zero=false) {
+  const [xmin,xmax,ymin,ymax] = domain;
+  const W=690,H=216,L=60,R=22,T=18,B=35;
+  const X=x=>L+(x-xmin)/(xmax-xmin||1)*(W-L-R),Y=y=>H-B-(y-ymin)/(ymax-ymin||1)*(H-B-T);
+  const ticks=[0,.25,.5,.75,1];
+  const axis=ticks.map(t=>{const x=xmin+t*(xmax-xmin);return '<line x1="'+X(x)+'" y1="'+T+'" x2="'+X(x)+'" y2="'+(H-B)+'"/><text x="'+X(x)+'" y="'+(H-10)+'" text-anchor="middle">'+sci(Number(x.toPrecision(4)))+'</text>';}).join('');
+  const yaxis=[0,.5,1].map(t=>{const y=ymin+t*(ymax-ymin);return '<line x1="'+L+'" y1="'+Y(y)+'" x2="'+(W-R)+'" y2="'+Y(y)+'"/><text x="'+(L-6)+'" y="'+(Y(y)+4)+'" text-anchor="end">'+sci(Number(y.toPrecision(3)))+'</text>';}).join('');
+  const curves=lines.map(line=>'<polyline class="proof-line '+(line.style||'')+'" points="'+line.points.map(([x,y])=>X(x).toFixed(2)+','+Y(y).toFixed(2)).join(' ')+'"><title>'+line.name+'</title></polyline>').join('');
+  return '<figure class="proof-chart"><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(title)+'"><title>'+esc(title)+'</title><g class="proof-grid">'+axis+yaxis+'</g>'+(zero&&ymin<0&&ymax>0?'<path class="proof-mid" d="M'+L+' '+Y(0)+'H'+(W-R)+'"/>':'')+curves+'</svg><figcaption>'+labels+'</figcaption>'+button('svg','Export plot SVG')+'<details class="proof-chart-values"><summary>Plotted values</summary>'+lines.map(line=>table(['x','Value'],line.points.map(([x,v])=>tr([sci(x),sci(v)])).join(''),line.name)).join('')+'</details></figure>';
+}
+
+function strip(b,g) {
+  const X=v=>44+v*275, Y=t=>187-t*3.22;
+  return '<svg class="proof-strip" viewBox="0 0 355 214" role="img" aria-label="Critical strip. Eight sourced zeta zeros lie on the vertical critical line. An outlined diamond marks the hypothetical zero."><g class="proof-grid">'+[0,.5,1].map(t=>'<line x1="'+X(t)+'" y1="12" x2="'+X(t)+'" y2="187"/><text x="'+X(t)+'" y="207" text-anchor="middle">'+t+'</text>').join('')+[0,20,40].map(t=>'<line x1="44" x2="319" y1="'+Y(t)+'" y2="'+Y(t)+'"/><text x="36" y="'+(Y(t)+4)+'" text-anchor="end">'+t+'</text>').join('')+'</g><line class="proof-axis" x1="'+X(.5)+'" x2="'+X(.5)+'" y1="12" y2="187"/>'+ordinates.map((t,i)=>'<circle class="proof-dot" cx="'+X(.5)+'" cy="'+Y(t)+'" r="3.3"><title>Zero '+(i+1)+' · '+t+'</title></circle>').join('')+'<path class="proof-diamond" d="M'+X(b)+' '+(Y(g)-5)+'l5 5 -5 5 -5 -5Z"><title>Counterfactual β = '+b+', γ = '+g+'</title></path></svg>';
+}
+
+function zeros(p) {
+  const b=Number.isFinite(p.beta)?Math.max(.5,Math.min(.99,p.beta)):.65;
+  const g=Number.isFinite(p.gamma)?Math.max(1,Math.min(50,p.gamma)):14;
+  const count=okInt(p.zeroCount,1,ordinates.length,3);
+  const known=[], hypo=[];
+  const pair=(x,beta,gamma)=>-2*Math.pow(x,beta)*(beta*Math.cos(gamma*Math.log(x))+gamma*Math.sin(gamma*Math.log(x)))/(beta*beta+gamma*gamma);
+  for(let j=0;j<=850;j++){
+    const u=j/850*Math.log(10000),x=Math.exp(u);
+    known.push([u,ordinates.slice(0,count).reduce((s,t)=>s+pair(x,.5,t),0)]);
+    hypo.push([u,pair(x,b,g)]);
+  }
+  const max=Math.max(1,...known.concat(hypo).map(pt=>Math.abs(pt[1])));
+  return '<div class="proof-visual-grid"><section class="panel"><div class="panel-head"><h2>Critical strip</h2></div>'+strip(b,g)+button('svg','Export strip SVG')+'<p class="proof-note">Re(s) runs horizontally. Im(s) runs vertically. Dots are measured zeros; the diamond is the hypothetical input.</p></section><section class="panel"><div class="panel-head"><h2>Zero contributions to ψ(x) − x</h2></div>'+plot([{name:'Known pairs',points:known},{name:'Hypothetical pair',points:hypo,style:'alt'}],'Finite explicit-formula zero contributions','Solid · first '+count+' conjugate pairs. Dashed · one hypothetical pair. Horizontal axis ln x, 1 ≤ x ≤ 10000.',[0,Math.log(10000),-max,max],true)+'</section></div>'+
+  '<section class="panel proof-body"><form data-form="zero" class="proof-controls">'+field('Hypothetical β',num('beta',b,.5,.99,.01))+field('Hypothetical γ',num('gamma',g,1,50,.01))+field('Known pairs',num('zeroCount',count,1,8))+'<button class="primary">Plot zeros</button></form><p class="proof-formula">−2 Re(x<sup>ρ</sup>/ρ), ρ = β + iγ</p><p>β controls growth and γ sets the oscillation rate on the log axis. The finite trace omits higher zeros, the constant and trivial-zero terms; the calculator supplies no certified truncation error. The diamond changes only the dashed comparison.</p>'+button('open-route','Inspect cancellation in step 3','data-step="2"')+'<details><summary>Eight tabulated ordinates</summary>'+table(['Index','Re ρ','Im ρ (rounded)'],ordinates.map((t,i)=>tr([i+1,'½',t.toFixed(9)])).join(''))+link('zeros')+link('zeroSource')+'</details></section>';
+}
+
+function liftView(p) {
+  const m=okInt(p.m,1,3,2), prm=determinant.find(x=>x.p===p.liftPrime)||determinant[2];
+  const a=prm.actual[m-1], lo=prm.guaranteed[m-1];
+  const steps=Array.from({length:a},(_,i)=>glyph(12+i%18*17,12+Math.floor(i/18)*17,6,prm.p)).join('');
+  const height=(Math.ceil(a/18))*17+7;
+  return '<div class="proof-visual-grid"><section class="panel proof-body"><h2>Repeated divisibility</h2><p>Each whole glyph records one factor of '+prm.p+' in the Gram determinant H<sub>m</sub>. Its two lobes depict the internal sum '+((prm.p-1)/2)+' + 1 + '+((prm.p-1)/2)+'.</p><svg class="proof-factors" viewBox="0 0 318 '+height+'" role="img" aria-label="'+a+' copies of '+prm.p+'">'+steps+'</svg>'+button('svg','Export factor SVG')+'<div class="metrics">'+metric('Actual valuation',a)+metric('Guaranteed',lo)+metric('Ambient dimension',[9,18,36][m-1])+'</div></section><section class="panel proof-body"><h2>Lift chain</h2><form data-form="lift" class="proof-controls">'+field('Lifts',num('m',m,1,3))+field('Factor p','<select name="liftPrime">'+opts(Object.fromEntries(determinant.map(r=>[r.p,r.p])),String(prm.p))+'</select>')+'<button class="primary">Inspect lifts</button></form>'+table(['p','Actual vₚ','Lower bound'],determinant.map(r=>tr([r.p,r.actual[m-1],r.guaranteed[m-1]])).join(''),'ℚ(√−23) model · nine vectors')+link('outline',46)+'</section></div>'+
+  '<section class="panel proof-body"><h2>Two bounds on one covolume</h2><p>Theorem A controls lengths and index. B supplies enough independent translates. C bounds the same corrected log-covolume below. A common main amount h occurs on both sides. The finite model illustrates the valuation gain; its table does not measure the full chain’s costs.</p><div class="proof-formula">'+(p.cancelMain?'m · rem ≤ f a (log b)⁵':'h − lower loss ≤ corrected covolume / dimension ≤ h − (n / dimension)m · rem + upper loss')+'</div>'+button('cancel-main',p.cancelMain?'Restore comparison':'Cancel common term')+'<p>Here a = xb, b is the auxiliary weight and f counts infinite places. Under the required construction hypotheses, √x ≤ m ≤ 2√x. A two-scale identity bounds the centered R<sub>d</sub>(y) for all sufficiently large y at fixed d. The ordinary membrane scale and this proof parameter have separate roles.</p>'+link('inequality')+link('eto')+'</section>';
+}
+
+function planat(p) {
+  const prime=okInt(p.matrixPrime,2,7,3), primeOptions=[2,3,5,7], q=primeOptions.includes(prime)?prime:3;
+  const exponent=okInt(p.matrixPower,1,24,3), det=BigInt(q)**BigInt(exponent);
+  return '<details class="panel proof-body" '+(p.matrixShown?'open':'')+'><summary>Rational matrices · Planat’s examples</summary><h3>Correct the denominator</h3><p>The vectors (1, 2)/5 and (4, −2)/5 have Gram determinant 4/25. Applying the row correction U = [[5, 0], [1, 1]] multiplies their squared covolume by det(U)² = 25. The corrected Gram matrix [[5, 1], [1, 1]] has determinant 4.</p><h3>Measure cancellation</h3><form data-form="matrix" class="proof-controls">'+field('Prime p','<select name="matrixPrime">'+opts(Object.fromEntries(primeOptions.map(x=>[x,x])),String(q))+'</select>')+field('Exponent N',num('matrixPower',exponent,1,24))+'<button class="primary">Calculate determinant</button></form><p class="proof-formula">B = [[1, 1], [1, '+String(1n+det)+']]</p><div class="metrics">'+metric('det B',String(det))+metric('Gram determinant',String(det*det))+metric('Entry valuations','0, 0, 0, 0')+'</div><p>All entries are units at '+q+'. Subtraction in the determinant leaves '+q+'<sup>'+exponent+'</sup>. These are exact integer calculations.</p>'+link('planat')+'</details>';
+}
+
+function route(p) {
+  const edition=p.edition==='original'?'original':'short', list=edition==='short'?shortSteps:originalSteps;
+  const i=okInt(p.step,0,list.length-1,0), row=list[i];
+  const diagrams=edition==='short'?['Prime sums and twists','CM derivatives','Lifted forms A + B','Covolume bound C','One-sided bound','Zero exclusion']:['Analytic windows','Theta chain','Cohomological bound','Stepanov balance','Dirichlet GRH'];
+  const active=edition==='short'?[5,0,5,0,1,1,1,3,3,4,2,2,2,3,5][i]:[4,0,3,1,2][i];
+  return '<section class="panel proof-body"><div class="proof-controls">'+field('Proof edition','<select data-change="edition">'+opts({short:'Shortened · 25 November',original:'Original · 20 November'},edition)+'</select>')+field('Step','<select data-change="step">'+opts(Object.fromEntries(list.map((x,j)=>[j,(j+1)+'. '+x[0]])),String(i))+'</select>')+'</div><div class="proof-path" role="img" aria-label="Conceptual reading map">'+diagrams.map((x,j)=>'<span class="'+(j===active?'current':'')+'">'+x+'</span>').join('<i>→</i>')+'</div><div class="proof-route-body"><div><small>Step '+(i+1)+' of '+list.length+'</small><h2>'+row[0]+'</h2><p>'+row[1]+'</p><div class="proof-controls">'+button('step-prev','Previous',''+(i===0?'disabled':''))+button('step-next','Next',''+(i===list.length-1?'disabled':''))+button('to-tool','Open '+TABS[row[5]],'data-tool="'+row[5]+'"')+'</div></div><aside class="proof-route-meta"><div>'+row[3]+'</div><div>Related steps '+row[4]+'</div>'+link(edition==='short'?'outline':'roadmap',row[2])+(edition==='short'?'<a class="proof-ref" href="'+formalFiles[i].url+'" target="_blank" rel="noopener">Lean · '+formalFiles[i].name+' ↗</a>':link('checkOriginal'))+'</aside></div></section>'+
+  '<details class="panel proof-body"><summary>All '+list.length+' steps</summary><ol class="proof-index">'+list.map((s,j)=>'<li>'+button('set-step',s[0],'data-step="'+j+'"')+'</li>').join('')+'</ol></details>';
+}
+
+function sourceView() {
+  return '<section class="panel proof-body"><h2>Proof editions and evidence</h2><p>Source edition '+EDITION+'. The proved statements cover ζ and Dirichlet L-functions. Inside 0 &lt; Re(s) &lt; 1, zeros have real part ½. The nonvanishing statement to the right excludes the principal-character pole at s = 1.</p>'+developments.map(([date,title,status,desc,ids])=>'<article class="proof-source"><span>'+date+'</span><div><h3>'+title+'</h3><small>'+status+'</small><p>'+desc+'</p>'+ids.map(id=>link(id)).join('')+'</div></article>').join('')+'</section>';
+}
+
+function gcd(a,b) { while(b) [a,b]=[b,a%b];return a; }
+function fraction(a,b) { const g=gcd(a,b);return b/g===1n?String(a/g):String(a/g)+'/'+String(b/g); }
+
+function rectangle(t) {
+  const {k,y}=t;
+  if(k>y) return '';
+  const x=30+290*k/y, wide=320-x;
+  return '<svg viewBox="0 0 350 96" class="proof-rectangle" role="img" aria-label="Smoothing rectangle, horizontal width one minus k over y, vertical height one over k shown normalized"><path class="proof-area" d="M'+x+' 18h'+wide+'v48H'+x+'Z"/><path class="proof-axis" d="M30 66H320"/><path class="proof-mid" d="M'+x+' 14V70"/><text x="30" y="87">0</text><text x="320" y="87" text-anchor="end">1</text><text x="32" y="12">Height 1/k · normalized vertically</text></svg>';
+}
+
+function inspected(t,model) {
+  const k=BigInt(t.k),y=BigInt(t.y);
+  const rational=t.k<=t.y?fraction(y-k,k*y):'0 (above cutoff)';
+  const code=t.p ? t.p+(t.h>1?'^'+t.h:''):'Λ = 0';
+  const reason=t.reason || (t.chi===0?'Admitted · ramified prime power':'Admitted');
+  return '<h3>Tick '+fmt(t.k)+'</h3><div class="proof-readout">'+
+    metric('Prime-power form',code)+metric('k mod 18480',t.residue)+
+    (t.chi===null?'':metric('Character χ(k)',t.chi===1?'+1':t.chi))+
+    metric(model==='original'?'Ramp (y − k)/k':'Membrane area',model==='original'? (k<=y?fraction(y-k,k):'0'):rational)+
+    metric('Weighted term',sci(t.contribution))+'</div><p>'+reason+' · cutoff '+fmt(t.y)+'</p>'+
+    (t.k<=t.y?rectangle(t):'')+button('cell','Open cell '+t.k,'data-k="'+t.k+'"')+
+    (t.p&&t.h>1?button('cell','Open base prime '+t.p,'data-k="'+t.p+'"'):'');
+}
+
+function calculatorFrame(p,tab,ctx) {
+  const model=tab==='counts'?'counts':choice(p.model,MODELS,'short');
+  const y=okInt(p.y,1,SUM_LIMIT,1000000), d=okInt(p.d,9239,SUM_LIMIT,9239);
+  const filter=choice(p.filter,{positive:1,excluded:1,all:1},'positive');
+  const counts=model==='counts';
+  const formula=counts?'π(x) counts primes · θ(x) = ∑ log p · ψ(x) = ∑ Λ(k)':model==='original'?FORMULAS.original:model==='short'?FORMULAS.short:FORMULAS.teaching;
+  const selected=Number(ctx.state.selected);
+  const k=okInt(p.termK,1,TERM_LIMIT,okInt(selected,1,TERM_LIMIT,258721)), ty=okInt(p.termY,1,TERM_LIMIT,y);
+  return '<div class="proof-sum-top"><section class="panel proof-body"><h2>'+(counts?'Counting primes and prime powers':'Weighted prime-power sum')+'</h2><form data-form="calc" class="proof-controls">'+
+    (counts?'':field('Sum','<select name="model" data-change="model">'+opts(MODELS,model)+'</select>'))+field(counts?'Cutoff x':'Cutoff y',num('y',y,1,SUM_LIMIT))+
+    (model==='short'?field('Auxiliary prime d',num('d',d,9239,SUM_LIMIT)):'')+'<button class="primary">Calculate</button></form>'+
+    '<p class="proof-formula">'+formula+'</p><div class="proof-presets">'+button('preset','10','data-y="10"')+button('preset','100','data-y="100"')+button('preset','258721','data-y="258721"')+button('preset','258722','data-y="258722"')+button('preset','10⁶','data-y="1000000"')+
+    (ctx.state.r>=1&&ctx.state.r<=6?button('preset','Use Epsilon cutoff','data-y="'+(10**ctx.state.r)+'"'):'')+'</div></section></div>'+
+    '<div data-result aria-live="polite"><p>Calculating… '+button('cancel-job','Cancel calculation')+'</p></div>'+
+    '<section class="panel proof-body"><h2>Inspect a single tick</h2><form data-form="term" class="proof-controls">'+field('Tick k',num('k',k,1,TERM_LIMIT))+field('Inspector cutoff',num('termY',ty,1,TERM_LIMIT))+'<button class="primary">Inspect tick</button>'+button('selected-term','Use workspace selection')+button('cube','21121³')+'</form><p class="proof-note">Single terms support exact integer inputs through 10¹⁴. Calculated logarithms use binary64. The main sum covers integer cutoffs through 10⁶.</p><div data-term aria-live="polite"></div></section>'+
+    '<div class="proof-links">'+(model==='short'?link('outline',7):model==='original'?link('remark',3):counts?link('checkShort'):link('planat'))+'</div>';
+}
+
+function sumResult(r,p,tab) {
+  const counts=tab==='counts', model=r.model, y=r.y;
+  const obs=choice(p.observable,{pi:1,theta:1,psi:1,error:1},'error');
+  const powers=r.rows.map(t=>tr([button('inspect-row',fmt(t.k),'data-k="'+t.k+'"'),t.p+(t.h>1?'<sup>'+t.h+'</sup>':''),t.residue,t.chi===null?'—':t.chi,sci(t.contribution),t.reason||'Contributes'])).join('');
+  const metrics=counts?metric('π(x)',fmt(r.pi))+metric('θ(x)',sci(r.theta))+metric('ψ(x)',sci(r.psi)):
+    model==='original'?metric('Raw ramp',sci(r.sum))+metric('−y log y',sci(-y*Math.log(y)))+metric('(1 + γ)y',sci((1+r.euler)*y))+metric('F(y)',sci(r.center)):
+    metric('Weighted sum',sci(r.sum))+metric('Contributing powers',fmt(r.positive))+(model==='short'?metric('Centered R<sub>d</sub>(y)',sci(r.sum-Math.log(y)/3840)+' − c<sub>d</sub>'):'');
+  let lines=[{name:'Finite sum',points:r.points.map(t=>[t.x,counts?t[obs]:t.ramp])}];
+  let bound='';
+  if(counts&&obs==='error'&&p.envelope!==false) {
+    const boundary=r.points.filter(t=>t.x>=73.2).map(t=>[t.x,Math.sqrt(t.x)*Math.log(t.x)**2/(8*Math.PI)]);
+    if(y>=73.2 && (!boundary.length||boundary[0][0]>73.2)) boundary.unshift([73.2,Math.sqrt(73.2)*Math.log(73.2)**2/(8*Math.PI)]);
+    if(boundary.length) lines.push({name:'Schoenfeld upper',points:boundary,style:'alt'},{name:'Schoenfeld lower',points:boundary.map(([x,v])=>[x,-v]),style:'alt'});
+    bound=y<73.2?'The Schoenfeld range begins at x = 73.2.':'Dashed bounds · ±√x log²(x)/(8π), x ≥ 73.2.';
+  }
+  const ys=lines.flatMap(line=>line.points.map(pt=>pt[1]));
+  let ymin=Math.min(0,...ys),ymax=Math.max(0,...ys);if(ymin===ymax)ymax=ymin+1;
+  const title=counts?{pi:'Prime count π(x)',theta:'Chebyshev θ(x)',psi:'Chebyshev ψ(x)',error:'Chebyshev error ψ(x) − x'}[obs]:model==='original'?'Centered ramp F(x)':'Smoothed sum up to x';
+  const filter=choice(p.filter,{positive:1,excluded:1,all:1},'positive');
+  return '<section class="panel proof-body"><div class="proof-titleline"><h2>'+title+'</h2>'+(counts?field('Observable','<select data-change="observable">'+opts({pi:'π(x)',theta:'θ(x)',psi:'ψ(x)',error:'ψ(x) − x'},obs)+'</select>'):'')+'</div>'+
+   plot(lines,title,'Horizontal axis · integer cutoff x. '+fmt(r.points.length)+' sampled cutoffs. '+bound,[1,Math.max(2,y),ymin,ymax],true)+
+   (counts&&obs==='error'?'<label><input type="checkbox" data-change="envelope" '+(p.envelope!==false?'checked':'')+'> Show Schoenfeld envelope</label>':'')+
+   '<div class="metrics">'+metrics+'</div>'+
+   (model==='short'?'<p class="proof-note">R<sub>d</sub>(y) = S<sub>d</sub>(y) − log(y)/3840 − c<sub>d</sub>. The validated logarithmic-derivative constant is unavailable for this edition. The displayed offset is rounded.</p>':
+    model==='original'?'<p class="proof-note">Euler’s constant γ ≈ 0.577215664902. The original ramp and its centering terms are shown at the selected cutoff.</p>':
+    model==='counts'?'<p class="proof-note">Counts are exact. θ and ψ are compensated sums of rounded log p. Each row below shows a ψ jump.</p>':
+    '<p class="proof-note">Worked Dirichlet character · no residue filter. Inert odd powers contribute twice; ramified powers once. Split powers and even inert powers contribute zero.</p>')+'</section>'+
+   '<section class="panel proof-body"><div class="proof-titleline"><h2>Prime-power terms</h2>'+field('Rows','<select data-change="filter">'+opts({positive:'Contributing',excluded:'Excluded',all:'All prime powers'},filter)+'</select>')+'</div>'+
+   table(['Tick k','pʰ','k mod Q','χ(k)',counts?'Jump log p':'Contribution','Result'],powers||tr(['No matching rows','—','—','—','—','—']),'Q = 18480 · '+fmt(r.matches)+' matching prime powers')+
+   '<div class="proof-controls">'+button('page-prev','Previous page',r.page>0?'':'disabled')+'<span>'+ (r.pages?'Page '+(r.page+1)+' / '+r.pages:'0 pages')+'</span>'+button('page-next','Next page',r.page+1<r.pages?'':'disabled')+button('csv','Export displayed rows')+button('all-csv','Export all matching rows')+'<span role="status" data-export-status></span>'+'</div></section>';
+}
+
+export function renderProof(host,ctx) {
+  const p=ctx.state.proof || {}, tab=choice(p.tab,TABS,'sum');
+  const sumTab=tab==='counts'||tab==='sum';
+  const model=tab==='counts'?'counts':choice(p.model,MODELS,'short'), y=okInt(p.y,1,SUM_LIMIT,1000000), d=okInt(p.d,9239,SUM_LIMIT,9239);
+  const page=okInt(p.page,0,SUM_LIMIT,0), filter=choice(p.filter,{positive:1,excluded:1,all:1},'positive');
+  const key=[model,y,d,filter,page].join('/');
+  const tabs=Object.entries(TABS).map(([k,name])=>button('tab',name,'data-tab="'+k+'" aria-pressed="'+(tab===k)+'"')).join('');
+  const titles={sum:'Inspect each term in the prime sum used to bound zeros.',counts:'Compare three ways to count primes on a common scale.',zeros:'Compare measured ordinates with a hypothetical off-line zero.',lifts:'Measure repeated prime factors in a three-lift model.',route:'Follow the argument from a prime sum to the critical line.',sources:'Inspect editions, formal checks and written reconstructions.'};
+  host.innerHTML='<section class="proof-work"><header class="proof-heading"><h1>Proof</h1><p>'+titles[tab]+'</p></header><nav class="proof-tabs" aria-label="Proof tools">'+tabs+'</nav>'+
+    (sumTab?calculatorFrame(p,tab,ctx):tab==='zeros'?zeros(p):tab==='lifts'?liftView(p)+planat(p):tab==='route'?route(p):sourceView())+'</section>';
+  const root=host.querySelector('.proof-work');
+  let worker=null, disposed=false, calcResult=null;
+  const change=(patch,focus='')=>{
+    ctx.update({proof:{...p,...patch}});
+    if(focus) host.querySelector(focus)?.focus({preventScroll:true});
+  };
+  const needWorker=()=>{
+    if(worker)return worker;
+    worker=new Worker(new URL('./proof-worker.js',import.meta.url),{type:'module'});
+    worker.onmessage=({data})=>{
+      if(disposed)return;
+      if(data.id==='csv') {
+        const status=root.querySelector('[data-export-status]');
+        if(data.error){status.textContent=data.error;return;}
+        ctx.download('prime-proof-'+model+'-'+filter+'.csv',data.result,'text/csv');
+        if(status)status.textContent='Exported all matching rows.';
+        return;
+      }
+      const el=root.querySelector(data.id==='sum'?'[data-result]':'[data-term]');
+      if(!el)return;
+      if(data.error){el.textContent=data.error;return;}
+      if(data.id==='sum') {
+        calcResult=data.result;
+        if(cache.size>=16)cache.delete(cache.keys().next().value);
+        cache.set(key,calcResult);el.innerHTML=sumResult(calcResult,p,tab);
+      } else el.innerHTML=inspected(data.result,model);
+    };
+    worker.onerror=()=>{
+      if(disposed)return;
+      root.querySelector('[data-result]').textContent='Calculation worker failed. Reload the instrument or retry.';
+      root.querySelector('[data-term]').textContent='Calculation worker unavailable.';
+    };
+    return worker;
+  };
+  function send(msg) {
+    try { needWorker().postMessage(msg); }
+    catch(error){const el=root.querySelector(msg.id==='sum'?'[data-result]':'[data-term]');if(el)el.textContent='Worker unavailable. '+error.message;}
+  }
+  function selectTerm(k,cutoff) {
+    ctx.state.proof={...p,termK:k,termY:cutoff};
+    ctx.select(String(k),'proof');
+  }
+  if(sumTab) {
+    if(cache.has(key)){calcResult=cache.get(key); root.querySelector('[data-result]').innerHTML=sumResult(calcResult,p,tab);}
+    else send({id:'sum',action:'sum',model,y,d,page,filter});
+    const selected=Number(ctx.state.selected);
+    const termY=okInt(p.termY,1,TERM_LIMIT,y);
+    if(Number.isSafeInteger(selected)&&selected>=1&&selected<=TERM_LIMIT) {
+      root.querySelector('[name="k"]').value=String(selected);
+      send({id:'term',action:'term',model,y:termY,d,k:selected});
+    } else root.querySelector('[data-term]').textContent='The workspace selection is outside the single-term range 1 through 10¹⁴. Enter a tick to inspect.';
+  }
+  root.addEventListener('submit',e=>{
+    e.preventDefault();
+    const data=new FormData(e.target), number=name=>Number(data.get(name));
+    switch(e.target.dataset.form) {
+      case 'calc': change({model:data.get('model')||p.model,y:number('y'),d:data.has('d')?number('d'):d,page:0,termY:number('y')},'[name="y"]');break;
+      case 'term': selectTerm(number('k'),number('termY'));break;
+      case 'matrix': change({matrixPrime:number('matrixPrime'),matrixPower:number('matrixPower'),matrixShown:true},'[name="matrixPower"]');break;
+      case 'zero': change({beta:number('beta'),gamma:number('gamma'),zeroCount:number('zeroCount')},'[name="beta"]');break;
+      case 'lift': change({m:number('m'),liftPrime:number('liftPrime')},'[name="m"]');break;
+    }
+  });
+  root.addEventListener('change',e=>{
+    const el=e.target, action=el.dataset.change;
+    if(!action)return;
+    if(action==='edition') {
+      const list=p.edition==='original'?originalSteps:shortSteps;
+      const i=okInt(p.step,0,list.length-1,0);
+      change({edition:el.value,step:list[i][6]},'[data-change="edition"]');return;
+    }
+    if(action==='step'){change({step:Number(el.value)},'[data-change="step"]');return;}
+    if(action==='envelope'){change({envelope:el.checked},'[data-change="envelope"]');return;}
+    change({[action]:el.value,page:0},'[data-change="'+action+'"]');
+  });
+  root.addEventListener('click',e=>{
+    const el=e.target.closest('[data-pact]');
+    if(!el)return;
+    const list=p.edition==='original'?originalSteps:shortSteps;
+    const step=okInt(p.step,0,list.length-1,0);
+    switch(el.dataset.pact) {
+      case 'tab':change({tab:el.dataset.tab,page:0},'[data-tab="'+el.dataset.tab+'"]');break;
+      case 'preset':change({y:Number(el.dataset.y),termY:Number(el.dataset.y),page:0},'[name="y"]');break;
+      case 'inspect-row':selectTerm(Number(el.dataset.k),y);host.querySelector('[data-form="term"]')?.scrollIntoView({block:'center'});break;
+      case 'cell':ctx.select(el.dataset.k,'cells');break;
+      case 'cube':selectTerm(21121**3,21121**3+1);break;
+      case 'selected-term':{
+        const k=Number(ctx.state.selected);
+        if(!Number.isSafeInteger(k)||k<1||k>TERM_LIMIT)ctx.notify('Select an integer from 1 to 10¹⁴.');
+        else selectTerm(k,y);
+        break;
+      }
+      case 'page-prev':change({page:Math.max(0,page-1)});break;
+      case 'page-next':if(calcResult && page+1<calcResult.pages)change({page:page+1});break;
+      case 'cancel-main':change({cancelMain:!p.cancelMain},'[data-pact="cancel-main"]');break;
+      case 'set-step':change({step:Number(el.dataset.step)},'[data-change="step"]');break;
+      case 'step-prev':change({step:Math.max(0,step-1)},'[data-change="step"]');break;
+      case 'step-next':change({step:Math.min(list.length-1,step+1)},'[data-change="step"]');break;
+      case 'open-route':change({tab:'route',edition:'short',step:Number(el.dataset.step)},'[data-change="step"]');break;
+      case 'to-tool':change({tab:el.dataset.tool,model:p.edition==='original'?'original':'short',page:0},'[data-tab="'+el.dataset.tool+'"]');break;
+      case 'cancel-job':
+        worker?.terminate();worker=null;
+        root.querySelector('[data-result]').innerHTML='<p>Calculation cancelled. '+button('retry','Run again')+'</p>';
+        if(!root.querySelector('[data-term]').textContent)root.querySelector('[data-term]').textContent='Term calculation cancelled.';
+        break;
+      case 'retry':change({});break;
+      case 'svg':{
+        const graphic=el.closest('figure,section')?.querySelector('svg');
+        if(!graphic)break;
+        const copy=graphic.cloneNode(true);
+        const orig=[graphic,...graphic.querySelectorAll('*')],dest=[copy,...copy.querySelectorAll('*')];
+        const attributes=['fill','stroke','stroke-width','stroke-dasharray','stroke-linecap','stroke-linejoin','font-size','font-family','color'];
+        for(let i=0;i<orig.length;i++){
+          const computed=getComputedStyle(orig[i]);
+          for(const attr of attributes)dest[i].setAttribute(attr,computed.getPropertyValue(attr));
+        }
+        copy.setAttribute('xmlns','http://www.w3.org/2000/svg');
+        const v=graphic.viewBox.baseVal;copy.setAttribute('width',String(v.width));copy.setAttribute('height',String(v.height));
+        const ns='http://www.w3.org/2000/svg', bg=document.createElementNS(ns,'rect');
+        bg.setAttribute('width','100%');bg.setAttribute('height','100%');bg.setAttribute('fill',getComputedStyle(root).getPropertyValue('--surface'));
+        copy.insertBefore(bg,copy.firstChild);
+        const desc=document.createElementNS(ns,'desc');
+        const sourceId=tab==='zeros'?'zeros':tab==='lifts'?'outline':model==='original'?'remark':model==='short'?'outline':model==='counts'?'checkShort':'planat';
+        desc.textContent=[EDITION,tab,TABS[tab],graphic.getAttribute('aria-label'),el.closest('figure')?.querySelector('figcaption')?.textContent,'cutoff '+y,'d '+d,sources[sourceId][1],JSON.stringify(p)].filter(Boolean).join(' · ');
+        copy.insertBefore(desc,bg);
+        if(!copy.querySelector('title')) {const title=document.createElementNS(ns,'title');title.textContent=graphic.getAttribute('aria-label')||TABS[tab];copy.prepend(title);}
+        ctx.download('prime-proof-'+tab+'.svg',new XMLSerializer().serializeToString(copy),'image/svg+xml');break;
+      }
+      case 'csv':
+      case 'all-csv':{
+        if(!calcResult)break;
+        const sourceId=model==='counts'?'checkShort':model==='original'?'remark':model==='short'?'outline':'planat';
+        const url=sources[sourceId][1]+(sourceId==='outline'?'#page=7':sourceId==='remark'?'#page=3':'');
+        if(el.dataset.pact==='csv'){
+          ctx.download('prime-proof-'+model+'-page-'+(page+1)+'.csv',csvRows(calcResult.rows,{edition:EDITION,url,y,d,model}),'text/csv');
+        } else {
+          root.querySelector('[data-export-status]').textContent='Preparing '+fmt(calcResult.matches)+' rows…';
+          send({id:'csv',action:'csv',model,y,d,filter,edition:EDITION,url});
+        }
+        break;
+      }
+    }
+  });
+  return ()=>{disposed=true;worker?.terminate();};
+}

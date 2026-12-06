@@ -1,0 +1,23 @@
+{
+  "format": "prime-workspace",
+  "version": 1,
+  "edition": "2026-12-06",
+  "workspace": {
+    "view": "proof",
+    "selected": "999983",
+    "r": 6,
+    "cell": {},
+    "epsilon": {
+      "computedR": 6,
+      "window": "end"
+    },
+    "proof": {
+      "tab": "sum",
+      "model": "short",
+      "y": 1000000,
+      "d": 9239
+    },
+    "theme": "system",
+    "frame": "ordinary"
+  }
+}
