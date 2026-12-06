@@ -1,5 +1,5 @@
 import { readTerm } from './term-reading.js';
-import { EDITION, sources, ordinates, determinant, shortSteps, originalSteps, developments, formalFiles, sumModels as MODELS } from './proof-data.js';
+import { EDITION, sources, ordinates, determinant, LIFT_LIMIT, liftCounts, shortSteps, originalSteps, developments, formalFiles, sumModels as MODELS } from './proof-data.js';
 import { SUM_LIMIT, TERM_LIMIT, csvRows, validD } from './proof-worker.js';
 
 const TABS = {sum:'Prime sums',counts:'Prime counts',zeros:'Zeta zeros',lifts:'Theta lifts',route:'Proof navigator',sources:'Sources'};
@@ -22,9 +22,10 @@ const table = (heads,rows,cap='') => '<div class="proof-scroll"><table>'+ (cap?'
 const tr = values => '<tr>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
 const field = (label,input) => '<label class="proof-control"><span>'+label+'</span>'+input+'</label>';
 const num = (name,v,min,max,step=1) => '<input name="'+name+'" type="number" required min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'">';
-function glyph(x,y,r,p) {
+export { LIFT_LIMIT };
+function glyph(x,y,r,p,style='') {
   const lobe=r*(p-1)/(2*p), offset=r-lobe;
-  return '<g fill="none" stroke="currentColor"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/><circle cx="'+(x-offset)+'" cy="'+y+'" r="'+lobe+'"/><circle cx="'+(x+offset)+'" cy="'+y+'" r="'+lobe+'"/></g>';
+  return '<g class="'+style+'" fill="none" stroke="currentColor"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/><circle cx="'+(x-offset)+'" cy="'+y+'" r="'+lobe+'"/><circle cx="'+(x+offset)+'" cy="'+y+'" r="'+lobe+'"/></g>';
 }
 
 function plot(lines, title, labels, domain, zero=false) {
@@ -59,45 +60,98 @@ function zeros(p) {
   '<section class="panel proof-body"><form data-form="zero" class="proof-controls">'+field('Hypothetical β',num('beta',b,.5,.99,.01))+field('Hypothetical γ',num('gamma',g,1,50,.01))+field('Known pairs',num('zeroCount',count,1,8))+'<button class="primary">Plot zeros</button></form><p class="proof-formula">−2 Re(x<sup>ρ</sup>/ρ), ρ = β + iγ</p><p>β controls growth and γ sets the oscillation rate on the log axis. The finite trace omits higher zeros, the constant and trivial-zero terms; the calculator supplies no certified truncation error. The diamond changes only the dashed comparison.</p>'+button('open-route','Inspect cancellation in step 3','data-step="2"')+'<details><summary>Eight tabulated ordinates</summary>'+table(['Index','Re ρ','Im ρ (rounded)'],ordinates.map((t,i)=>tr([i+1,'½',t.toFixed(9)])).join(''))+link('zeros')+link('zeroSource')+'</details></section>';
 }
 
-function factorLayers(prime,m) {
-  const additions=prime.actual.map((total,i)=>total-(prime.actual[i-1]||0));
+function factorLayers(counts) {
+  const {m,prime,first,increment,actual}=counts;
+  const start=Math.max(1,m-3), last=Math.max(3,m);
+  const stages=Array.from({length:last-start+1},(_,i)=>start+i);
+  const additions=stages.map(i=>i===1?first:increment);
   const columns=Math.min(24,Math.max(...additions));
-  const pitch=Math.min(15,220/columns);
-  let y=2;
+  const left=m>999?102:60, pitch=Math.min(15,(280-left)/columns);
+  let y=start===1?2:24;
+  const lead=start===1?'':'<text class="lift-carried" x="1" y="15">Earlier lifts: '+fmt(first+(start-2)*increment)+' factors</text>';
   const rows=additions.map((added,i)=>{
-    const active=i<m, height=Math.ceil(added/columns)*pitch+8;
+    const stage=stages[i], active=stage<=m, height=Math.ceil(added/columns)*pitch+8;
     const center=y+height/2;
     let tokens='';
     if(active) {
       for(let j=0;j<added;j++) {
-        tokens+=glyph(60+(j%columns+.5)*pitch,y+4+(Math.floor(j/columns)+.5)*pitch,pitch*.39,prime.p);
+        const forced=j<(stage===1?counts.floorFirst:counts.floorIncrement);
+        tokens+=glyph(left+(j%columns+.5)*pitch,y+4+(Math.floor(j/columns)+.5)*pitch,pitch*.39,prime,forced?'lift-forced':'lift-additional');
       }
     }
     const separator='<path d="M0 '+y+'H320" class="lift-rule"/>';
-    const line='<g class="lift-row'+(i===m-1?' current':'')+'">'+separator+
-      '<text x="1" y="'+center+'">Lift '+(i+1)+'</text>'+tokens+
+    const line='<g class="lift-row'+(stage===m?' current':'')+'">'+separator+
+      '<text x="1" y="'+center+'">'+(m>99?'#':'Lift ')+stage+'</text>'+tokens+
       '<text x="319" y="'+center+'" text-anchor="end">'+(active?'+'+added:'—')+'</text></g>';
     y+=height;
     return line;
   }).join('');
-  const label=prime.actual[m-1]+' factors of '+prime.p+' after '+m+(m===1?' lift.':' lifts.')+' Additions by lift: '+additions.slice(0,m).join(', ')+'.';
-  return '<svg class="lift-layers" viewBox="0 0 320 '+(y+2)+'" role="img" aria-label="'+label+'"><title>'+label+'</title>'+rows+'<path d="M0 '+y+'H320" class="lift-rule"/></svg>';
+  const label=actual+' factors of '+prime+' after '+m+(m===1?' lift.':' lifts.')+' First lift '+first+', then '+increment+' per lift.';
+  return '<svg class="lift-layers" viewBox="0 0 320 '+(y+2)+'" role="img" aria-label="'+label+'"><title>'+label+'</title>'+lead+rows+'<path d="M0 '+y+'H320" class="lift-rule"/></svg>';
+}
+
+const liftSelect=prime=>'<select aria-label="Prime factor" data-change="liftPrime">'+opts(Object.fromEntries(determinant.map(row=>[row.p,row.p])),String(prime))+'</select>';
+
+export function liftObservation(p) {
+  const {m,prime,actual,added}=liftCounts(p);
+  return m===1?'Each whole cell counts a factor of '+prime+'. The first lift supplies '+actual+'.':
+    'Lift '+fmt(m)+' adds '+added+' factors of '+prime+', bringing the total to '+fmt(actual)+'. Each whole cell is one factor.';
+}
+
+export function liftExplanation(p) {
+  const {prime,m,actual,guaranteed,first,increment,floorFirst,floorIncrement,tabulated}=liftCounts(p);
+  const source=tabulated?'This count appears in Rubinstein’s table.':'This count follows from Rubinstein’s recurrence (A.23). His table covers lifts 1–3.';
+  return '<p>Each whole cell here counts one factor of '+prime+' in the determinant. After '+fmt(m)+(m===1?' lift':' lifts')+' that count is exactly '+fmt(actual)+'. '+source+' '+link('outline',46)+'</p>'+
+    '<p>On the ruler, one gap is already exact. Stacking makes it easier to see. If you read the whole stack once to within one grid step, dividing by m gives the gap per copy to within 1/m of a step. Copying a rounded reading repeats its error.</p>'+
+    '<p>The proof uses an independent ceiling. Call the surplus of forced divisibility per lift D. The lift chain repeats this surplus m times. A separate size estimate bounds the total by B.</p>'+
+    '<p class="lift-equation">mD ≤ B &nbsp; ⇒ &nbsp; D ≤ B/m</p>'+
+    '<p>B can grow with m. The gain depends on controlling B/m. Key costs grow like m², and the construction controls them for roughly √x lifts at scale x. '+link('outline',33)+'</p>'+
+    '<details class="lift-details"><summary>How does this locate the zeros?</summary><p>The surplus involves contributions from all the eligible prime powers. Comparing two cutoffs gives a ceiling on how far their weighted sum can rise above its expected value at large cutoffs.</p><p>A zeta zero to the right of ½ would produce oscillations. The proof chooses a quadratic field that keeps the zero’s contribution from being cancelled. The sum would then rise above the ceiling. This rules out such a zero, and the functional equation rules out its reflection on the left. '+link('outline',2)+link('checkShort')+'</p></details>'+
+    '<details class="lift-details"><summary>Remove common baseline</summary><p>The upper and lower volume estimates share a baseline h. Its coefficient in their difference is nonpositive because the number of independent vectors is at most the dimension of the space. Since h ≥ 0, this term can be dropped from the upper bound. After normalizing and controlling the costs, the proof obtains m · rem ≤ f a (log b)⁵. Here rem plays the role of the surplus D above. '+link('outline',33)+link('inequality')+'</p></details>'+
+    '<details class="lift-details"><summary>How were these factors counted?</summary><p>In the ℚ(√−23) example, nine lifted vectors have a squared volume called a Gram determinant. We count factors in its reduced numerator. The first lift supplies '+first+' factors of '+prime+' and each later lift adds '+increment+', because H<sub>m</sub> = H₁(det Π)<sup>3(m−1)</sup>.</p>'+
+    '<p>Solid cells mark guaranteed factors, dashed cells the extra factors. The guarantee is '+floorFirst+' initially and '+floorIncrement+' per later lift, giving '+fmt(guaranteed)+' here. Later lifts use derivatives of degrees 25 and 27. For each Gram entry, take twice the guaranteed derivative exponent, subtract the factorial exponent, and take the smaller result over those degrees. Each determinant product uses nine entries. '+link('outline',46)+'</p></details>';
+}
+
+export function renderLiftOverlay(host,ctx) {
+  const c=liftCounts(ctx.state.proof);
+  // Keep each token countable. Beyond three rows, carry earlier lifts as
+  // an exact subtotal and draw just the current layer at the same scale.
+  const carry=c.actual>90?c.actual-c.added:0;
+  const visible=c.actual-carry, columns=30, pitch=9.8;
+  let cells='';
+  for(let i=0;i<visible;i++) {
+    const x=3+(i%columns+.5)*pitch,y=3+(Math.floor(i/columns)+.5)*pitch;
+    const index=i+carry;
+    const first=index<c.first, offset=first?index:(index-c.first)%c.increment;
+    const required=offset<(first?c.floorFirst:c.floorIncrement);
+    const previous=index<c.actual-c.added;
+    cells+=glyph(x,y,pitch*.41,c.prime,(previous?'lift-earlier ':'')+(required?'lift-forced':'lift-additional'));
+  }
+  const height=6+Math.ceil(visible/columns)*pitch;
+  const label=c.actual+' factors of '+c.prime+'. This lift adds '+c.added+', with '+c.forced+' guaranteed. '+(carry?carry+' earlier factors are carried as a subtotal.':'Every factor is drawn.');
+  host.innerHTML='<section class="lift-overlay" aria-label="Determinant factor count"><div class="lift-model"><span>ℚ(√−23) determinant</span><label>Factor '+liftSelect(c.prime)+'</label></div>'+
+    (carry?'<div class="lift-carry">'+fmt(carry)+' earlier factors + '+c.added+' shown</div>':'')+
+    '<svg class="lift-new-layer" viewBox="0 0 300 '+height+'" preserveAspectRatio="xMinYMid meet" role="img" aria-label="'+label+'"><title>'+label+'</title>'+cells+'</svg>'+
+    '<div class="lift-overlay-counts"><span>Exact <b>'+fmt(c.actual)+'</b></span><span>Guaranteed <b>'+fmt(c.guaranteed)+'</b></span></div>'+
+    '<a class="lift-source" href="'+sources.outline[1]+'#page=46" target="_blank" rel="noopener">'+(c.tabulated?'Tabulated · Appendix A.4':'Derived · Appendix A.4, eq. A.23')+' ↗</a></section>';
+  const selector=host.querySelector('[data-change="liftPrime"]');
+  const choose=()=>{
+    ctx.update({proof:{...ctx.state.proof,liftPrime:Number(selector.value)}});
+    host.querySelector('[data-change="liftPrime"]')?.focus({preventScroll:true});
+  };
+  selector.addEventListener('change',choose);
+  return ()=>selector.removeEventListener('change',choose);
 }
 
 function liftFactors(p) {
-  const m=okInt(p.m,1,3,1);
-  const prime=determinant.find(row=>row.p===p.liftPrime)||determinant.find(row=>row.p===11);
-  const actual=prime.actual[m-1], guaranteed=prime.guaranteed[m-1];
-  const stages=[1,2,3].map(i=>button('lift-stage',i,'data-stage="'+i+'" aria-label="Show '+i+(i===1?' lift':' lifts')+'" aria-pressed="'+(m===i)+'"')).join('');
-  const select='<select aria-label="Prime factor" data-change="liftPrime">'+opts(Object.fromEntries(determinant.map(row=>[row.p,row.p])),String(prime.p))+'</select>';
-  const lobe=(prime.p-1)/2;
-  return '<div class="lift-inputs"><label>Factor '+select+'</label><div class="lift-stages" role="group" aria-label="Number of lifts"><span>Lifts</span>'+stages+'</div></div>'+
-    '<p>Each row adds whole cells. Each cell counts one factor of '+prime.p+' in the determinant.</p>'+
-    '<figure>'+factorLayers(prime,m)+'<figcaption class="lift-totals" aria-live="polite"><span>Measured <b>'+actual+'</b></span><span>Guaranteed <b>'+guaranteed+'</b></span></figcaption></figure>'+
-    '<details class="lift-details"><summary>What changes with each lift?</summary><p>A theta lift transforms nine vectors. At each stage their squared volume is one number, the Gram determinant. Its numerator contains exactly '+actual+' factors of '+prime.p+' after reduction. The divisibility argument guarantees at least '+guaranteed+'.</p>'+
-    '<p>Inside one '+prime.p+'-cell, '+lobe+' + 1 + '+lobe+' gives its width. Repeating the whole cell records multiplication by '+prime.p+'. Each new lift multiplies earlier theta coefficients by new ones, so prime factors accumulate.</p>'+
-    table(['Prime','Measured','Guaranteed'],determinant.map(row=>tr([row.p,row.actual[m-1],row.guaranteed[m-1]])).join(''),'ℚ(√−23) example · nine vectors in '+[9,18,36][m-1]+' dimensions after '+m+(m===1?' lift':' lifts'))+
-    '<p>'+link('outline',46)+'</p>'+button('svg','Export factor SVG')+'</details>';
+  const c=liftCounts(p);
+  const stages=[1,2,3,4].map(i=>button('lift-stage',i,'data-stage="'+i+'" aria-label="Show '+i+(i===1?' lift':' lifts')+'" aria-pressed="'+(c.m===i)+'"')).join('');
+  const controls='<label>Factor '+liftSelect(c.prime)+'</label><div class="lift-stages" role="group" aria-label="Number of lifts"><span>Lifts</span>'+stages+'</div>';
+  return '<div class="lift-inputs">'+controls+'</div><p>'+liftObservation(p)+' Each cell counts one whole factor.</p>'+
+    '<figure>'+factorLayers(c)+'<figcaption class="lift-totals" aria-live="polite"><span>'+(c.tabulated?'Measured':'Derived')+' <b>'+fmt(c.actual)+'</b></span><span>Guaranteed <b>'+fmt(c.guaranteed)+'</b></span></figcaption></figure>'+
+    '<details class="lift-details"><summary>What changes with each lift?</summary>'+liftExplanation(p)+
+    table(['Prime','Exact','Guaranteed'],determinant.map(row=>{const r=liftCounts({m:c.m,liftPrime:row.p});return tr([row.p,fmt(r.actual),fmt(r.guaranteed)]);}).join(''),'Nine vectors after '+fmt(c.m)+(c.m===1?' lift':' lifts'))+
+    button('svg','Export factor SVG')+'</details>';
 }
 
 function liftBound(p) {

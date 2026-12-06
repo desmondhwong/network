@@ -43,6 +43,33 @@ export const determinant = [
   {p:17,actual:[9,18,27],guaranteed:[9,18,27]},
   {p:19,actual:[9,18,27],guaranteed:[9,18,27]}
 ];
+
+export const LIFT_LIMIT = 1000000;
+
+// For every lift after the first, (A.21) uses degrees 25 and 27. A Gram
+// entry uses two derivative factors and one factorial denominator (A.22).
+function guaranteedIncrement(p) {
+  const entryBounds = [25,27].map(n => {
+    let factorialExponent = 0;
+    for(let q=p;q<=n;q*=p) factorialExponent+=Math.floor(n/q);
+    return 2*Math.floor(n*p/(p*p-1))-factorialExponent;
+  });
+  return 9*Math.min(...entryBounds);
+}
+
+export function liftCounts(proof={}) {
+  const row=determinant.find(entry=>entry.p===proof.liftPrime)||determinant.find(entry=>entry.p===11);
+  const m=Number.isSafeInteger(proof.m)&&proof.m>=1&&proof.m<=LIFT_LIMIT?proof.m:1;
+  // A.23 gives a constant exact increment 3 v_p(det Π). Two tabulated
+  // stages determine it; the third is an independent agreement check.
+  const first=row.actual[0], increment=row.actual[1]-first;
+  const floorFirst=row.guaranteed[0], floorIncrement=guaranteedIncrement(row.p);
+  return {
+    prime:row.p,m,first,increment,floorFirst,floorIncrement,tabulated:m<=row.actual.length,
+    actual:first+(m-1)*increment,guaranteed:floorFirst+(m-1)*floorIncrement,
+    added:m===1?first:increment,forced:m===1?floorFirst:floorIncrement
+  };
+}
 // Entries are conceptual links with a reading status, not mechanically extracted import edges.
 export const shortSteps = [
   ['A one-sided test','An off-line zero could produce positive excursions of a centered prime sum. Landau’s theorem turns eventual control from above into a restriction on poles.',6,'Derived in outline','2–4','zeros',1],

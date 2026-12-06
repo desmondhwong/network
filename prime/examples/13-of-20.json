@@ -1,0 +1,25 @@
+{
+  "format": "prime-workspace",
+  "version": 3,
+  "edition": "2026-12-06",
+  "workspace": {
+    "view": "proof",
+    "pane": "field",
+    "selected": "13",
+    "cutoff": "20",
+    "r": 1,
+    "cell": {},
+    "epsilon": {},
+    "proof": {},
+    "detail": null,
+    "theme": "system",
+    "frame": "ordinary",
+    "scene": {
+      "focus": "copies",
+      "scale": "unit",
+      "copyScale": "unit",
+      "copies": "1",
+      "touched": true
+    }
+  }
+}

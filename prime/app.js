@@ -1,15 +1,15 @@
 import { renderCells } from './cells.js';
 import { renderEpsilon } from './epsilon.js';
-import { renderProof, renderLifts } from './proof.js';
-import { renderMembrane, renderCopies } from './membrane.js';
-import { renderReading } from './term-reading.js';
-import { renderChoices } from './discoveries.js';
-import { previousPrime, nextPrime, MAX_INTEGER } from './math.js';
+import { renderProof, LIFT_LIMIT } from './proof.js';
+import { validD } from './proof-worker.js';
+import { sumModels } from './proof-data.js';
+import { createInstrument, sceneState, objects } from './instrument.js';
 
 const EDITION = '2026-12-06';
-const STORE = 'prime.workspace.2';
+const STORE = 'prime.workspace.3';
 const FORMAT = 'prime-workspace';
 const EXAMPLES = {
+  '13-of-20':'13 of 20 · predict the gap',
   '83-at-100':'83 · a prime with zero weight',
   'first-term':'258721 · the first term that counts',
   'million-ticks':'999983 · the last prime below a million',
@@ -22,7 +22,7 @@ const $ = selector => document.querySelector(selector);
 const work = $('#work'), dialog = $('#utility'), body = $('#dialog-body');
 const limits = {bytes:420000,depth:8,entries:6000};
 const panes = {field:'Pulse',copies:'Copies',lifts:'Theta lifts',inspect:'Inspect',tools:'Tools'};
-const initial = () => ({pane:'field',view:'proof',detail:null,selected:'83',cutoff:'100',r:2,cell:{},epsilon:{},proof:{},theme:'system',frame:'ordinary'});
+const initial = () => ({scene:sceneState(),pane:'field',view:'proof',detail:null,selected:'5',cutoff:'10',r:1,cell:{},epsilon:{},proof:{},theme:'system',frame:'ordinary'});
 const validInteger = v => typeof v === 'string' && /^\d{1,25}$/.test(v) && BigInt(v) <= 10n**24n;
 const viewName = v => v === 'cell' ? 'cells' : Object.hasOwn(VIEWS,v) ? v : null;
 let state = initial(), timer, paletteOpener, canSave = true;
@@ -49,14 +49,14 @@ function safeTree(v,depth=0,counter={n:0}) {
   return plain(v) && Object.entries(v).every(([k,i])=>/^[a-zA-Z0-9_-]{1,64}$/.test(k) && !['constructor','prototype','__proto__'].includes(k) && safeTree(i,depth+1,counter));
 }
 function readRecord(data) {
-  if (!plain(data) || data.format!==FORMAT || ![1,2].includes(data.version)) throw Error('Unsupported workspace format or version.');
+  if (!plain(data) || data.format!==FORMAT || ![1,2,3].includes(data.version)) throw Error('Unsupported workspace format or version.');
   if (data.edition!==EDITION) throw Error('This workspace needs a different proof edition.');
   const s=data.workspace;
   if (!plain(s) || !viewName(s.view) || !validInteger(s.selected) || !Number.isInteger(s.r) || s.r<1 || s.r>24 ||
     !['system','light','dark'].includes(s.theme) || !['ordinary','reduced','zen'].includes(s.frame) ||
     ![s.cell,s.epsilon,s.proof].every(v=>plain(v)&&safeTree(v))) throw Error('Invalid workspace settings or arithmetic inputs.');
   let cutoff,detail;
-  if (data.version===2) {
+  if (data.version>=2) {
     if (!validCutoff(s.cutoff) || !(s.detail===null || viewName(s.detail))) throw Error('Invalid endpoint or tool selection.');
     cutoff=canonical(s.cutoff);
     detail=s.detail && viewName(s.detail);
@@ -66,9 +66,22 @@ function readRecord(data) {
     detail=viewName(s.view);
   }
   const pane=Object.hasOwn(panes,s.pane) ? s.pane : detail==='proof' && s.proof.tab==='lifts' ? 'lifts' : detail ? 'tools' : 'field';
-  return {pane,view:detail||viewName(s.view),detail,selected:canonical(s.selected),cutoff,r:decimalPlaces(cutoff)??s.r,theme:s.theme,frame:s.frame,cell:s.cell,epsilon:s.epsilon,proof:s.proof};
+  let scene;
+  if(data.version===3){
+    if(!plain(s.scene)||!safeTree(s.scene)) throw Error('Invalid ruler settings.');
+    scene=sceneState(s.scene,s.selected);
+  } else {
+    const m=s.cell.membrane||{};
+    const focus=({copies:'copies',lifts:'lifts',inspect:'gap'})[pane]||'number';
+    scene=sceneState({focus,rule:'proof',scale:focus==='copies'?(m.copyScale||'unit'):'membrane',copyScale:m.copyScale,copies:m.copyOwner===s.selected?m.copyCount:1,near:m.rail==='near',why:pane==='inspect',touched:true},s.selected);
+  }
+  const proof={...s.proof,m:liftCount(s.proof.m)};
+  if(proof.d!=null){validD(Number(proof.d));proof.d=Number(proof.d);}
+  if(proof.model!=null && !Object.hasOwn(sumModels,proof.model))throw Error('Unknown proof or teaching sum.');
+  return {scene,pane:pane==='tools'?'tools':'field',view:detail||viewName(s.view),detail,selected:canonical(s.selected),cutoff,r:decimalPlaces(cutoff)??s.r,theme:s.theme,frame:s.frame,cell:s.cell,epsilon:s.epsilon,proof};
 }
-function record() { return {format:FORMAT,version:2,edition:EDITION,workspace:state}; }
+function liftCount(v){return Number.isSafeInteger(Number(v)) && Number(v)>=1 && Number(v)<=LIFT_LIMIT ? Number(v):1;}
+function record() { return {format:FORMAT,version:3,edition:EDITION,workspace:state}; }
 function parseRecord(raw) {
   if (typeof raw!=='string'||raw.length>limits.bytes) throw Error('Workspace exceeds the supported size.');
   return readRecord(JSON.parse(raw));
@@ -76,7 +89,7 @@ function parseRecord(raw) {
 function restoreAddress(restoreLocal) {
   let s = state;
   if (restoreLocal) {
-    try { const local=localStorage.getItem(STORE) ?? localStorage.getItem('prime.workspace.1'); if(local) s=parseRecord(local); }
+    try { const local=localStorage.getItem(STORE) ?? localStorage.getItem('prime.workspace.2') ?? localStorage.getItem('prime.workspace.1'); if(local) s=parseRecord(local); }
     catch { openingIssue='Saved workspace could not be restored.'; }
   }
   const u = new URL(location.href);
@@ -84,24 +97,37 @@ function restoreAddress(restoreLocal) {
     try { s=parseRecord(decodeURIComponent(u.hash.slice(11))); }
     catch { openingIssue='This workspace link could not be restored.'; }
   }
-  const params=u.searchParams;
-  const explicitView=viewName(params.get('view'));
-  if (explicitView) s={...s,pane:'tools',view:explicitView,detail:explicitView};
-  if (params.has('tool')) {
-    const tool=params.get('tool');
-    const detail=proofTabs.includes(tool) ? 'proof' : viewName(tool);
-    s={...s,pane:tool==='lifts'?'lifts':detail?'tools':'field',detail,view:detail||s.view,proof:proofTabs.includes(tool)?{...s.proof,tab:tool}:s.proof};
-  } else if(!explicitView && !params.has('pane') && (params.has('x') || params.has('n'))) s={...s,pane:'field',detail:null};
-  const pane=params.get('pane');
-  if(Object.hasOwn(panes,pane)) s={...s,pane};
-  if (validInteger(params.get('n'))) s={...s,selected:canonical(params.get('n'))};
+  return fromParams(s,u.searchParams);
+}
+function fromParams(s,params) {
+  const k=validInteger(params.get('n'))?canonical(params.get('n')):s.selected;
   const r=Number(params.get('r'));
-  if(Number.isInteger(r)&&r>0&&r<=24) s={...s,r,cutoff:powerOfTen(r)};
-  if(validCutoff(params.get('x'))) {
-    const cutoff=canonical(params.get('x'));
-    s={...s,cutoff,r:decimalPlaces(cutoff)??s.r};
+  const x=validCutoff(params.get('x'))?canonical(params.get('x')):r>=1&&r<=24&&Number.isInteger(r)?powerOfTen(r):s.cutoff;
+  let pane=s.pane,detail=s.detail,proof={...s.proof},scene={...s.scene};
+  const legacy=params.get('pane'),tool=params.get('tool')||params.get('view');
+  if(params.has('n')||params.has('x'))pane='field';
+  if(tool || legacy==='tools'){
+    detail=proofTabs.includes(tool)?'proof':viewName(tool);
+    pane='tools';
+    if(proofTabs.includes(tool))proof.tab=tool;
   }
-  return {...s,proof:proofAtSelection(s)};
+  const f=params.get('focus')||({field:'number',copies:'copies',inspect:'gap',lifts:'lifts'})[legacy]||(tool==='lifts'?'lifts':null);
+  if(Object.hasOwn(objects,f)){
+    pane='field';scene.focus=f;
+    if(f==='copies'){scene.scale=scene.copyScale;if(legacy==='copies')scene.rule='primes';}
+    if(legacy==='inspect'){scene.rule='proof';scene.why=true;}
+  }
+  if(params.has('c') && validInteger(params.get('c')))scene.copies=params.get('c');
+  if(params.has('scale')){scene.scale=params.get('scale');if(scene.focus==='copies')scene.copyScale=scene.scale;}
+  if(params.has('rule'))scene.rule=params.get('rule');
+  if(params.has('m'))proof.m=liftCount(params.get('m'));
+  let cell=s.cell;
+  if(scene.focus==='copies' && validCutoff(params.get('groups'))){
+    scene.why=true;
+    cell={...s.cell,stack:{owner:k,sourceCopies:scene.copies,size:scene.copies,groups:canonical(params.get('groups')),kind:'same',step:'1'}};
+  }
+  const next={...s,cell,selected:k,cutoff:x,r:decimalPlaces(x)??s.r,pane,detail,view:detail||s.view,scene:sceneState(scene,k),proof};
+  return {...next,proof:proofAtSelection(next)};
 }
 function persist() {
   try { localStorage.setItem(STORE,JSON.stringify(record())); canSave=true; }
@@ -120,13 +146,13 @@ function download(name,content,type='text/plain') {
 }
 function address(replace) {
   const u=new URL(location.href);
-  u.searchParams.delete('example');
-  u.hash=''; u.searchParams.delete('view'); u.searchParams.delete('r');
-  u.searchParams.set('n',state.selected); u.searchParams.set('x',state.cutoff);
-  if (state.pane==='field') u.searchParams.delete('pane');
-  else u.searchParams.set('pane',state.pane);
-  if (state.pane==='tools' && state.detail) u.searchParams.set('tool',activeTool(state));
-  else u.searchParams.delete('tool');
+  u.search='';u.hash='';
+  u.searchParams.set('n',state.selected);u.searchParams.set('x',state.cutoff);
+  if(state.pane==='tools') {u.searchParams.set('pane','tools');if(state.detail)u.searchParams.set('tool',activeTool(state));}
+  else if(state.scene.focus!=='number')u.searchParams.set('focus',state.scene.focus);
+  if(state.scene.focus==='copies'){u.searchParams.set('c',state.scene.copies);u.searchParams.set('scale',state.scene.scale);}
+  if(state.scene.focus==='gap')u.searchParams.set('rule',state.scene.rule);
+  if(state.scene.focus==='lifts')u.searchParams.set('m',String(state.proof.m||1));
   history[replace?'replaceState':'pushState'](JSON.parse(JSON.stringify(record())),'',u);
 }
 const media = matchMedia('(prefers-color-scheme: dark)');
@@ -152,7 +178,7 @@ function proofAtSelection(s) {
   if(BigInt(s.selected)<=100000000000000n) p.termK=Number(s.selected);
   return p;
 }
-function render(force=false) {
+function render(force=false,preview=false) {
   if(force) {
     for(const {cleanup} of parts.values()) cleanup?.();
     parts.clear();
@@ -165,35 +191,11 @@ function render(force=false) {
     if(lastOperands[id]!==value) $('#'+id).value=value;
   }
   lastOperands=values;
+  instrument.render(state,preview);
   const spec=[state.selected,state.cutoff,state.r];
   const appearanceKey=[state.theme,document.documentElement.dataset.theme,state.frame];
-  for (const pane of Object.keys(panes)) {
-    const active=pane===state.pane;
-    $('#pane-'+pane).hidden=!active;
-    const button=$('.dock [data-pane="'+pane+'"]');
-    if(active) button.setAttribute('aria-current','page');
-    else button.removeAttribute('aria-current');
-  }
-  const sceneKey=JSON.stringify([...spec,...appearanceKey,state.cell.palette,state.cell.colors,state.cell.background,state.cell.membrane]);
-  const termKey=JSON.stringify([...spec,state.proof.d,state.proof.model]);
-  function mount(pane,id,key,draw,enabled=true) {
-    const active=enabled && state.pane===pane;
-    part(id,active?key:null,active?draw:null);
-  }
-  mount('field','membrane',sceneKey,renderMembrane);
-  mount('field','reading',termKey,(host,c)=>renderReading(host,c,'verdict'));
-  const showRelated=state.pane==='field' && !narrow.matches;
-  part('field-choices',showRelated?termKey:null,showRelated?renderChoices:null);
-  mount('copies','copies',sceneKey,renderCopies);
-  mount('lifts','lifts',JSON.stringify([state.proof,...appearanceKey]),renderLifts);
-  const inspector=state.proof.inspector==='nearby'?'nearby':'term';
-  const showingTerm=!narrow.matches || inspector==='term';
-  const showingNearby=!narrow.matches || inspector==='nearby';
-  $('#evidence').hidden=!showingTerm;
-  $('#choices').hidden=!showingNearby;
-  for(const b of $('.inspect-switch').children) b.setAttribute('aria-pressed',String(b.dataset.inspector===inspector));
-  mount('inspect','evidence',termKey,(host,c)=>renderReading(host,c,'evidence'),showingTerm);
-  mount('inspect','choices',termKey,renderChoices,showingNearby);
+  if(state.pane==='tools' && !advanced.open){if(dialog.open)closeDialog();advanced.showModal();}
+  if(state.pane!=='tools' && advanced.open)advanced.close();
   const tool=activeTool(state);
   $('#detail-tool').value=tool;
   $('#tool-list').hidden=Boolean(tool);
@@ -212,14 +214,15 @@ function render(force=false) {
   const featureState=detail==='cells'?state.cell:detail==='epsilon'?state.epsilon:state.proof;
   const key=state.pane==='tools' && detail && !decimalMismatch ? JSON.stringify([detail,...spec,...appearanceKey,featureState]) : '';
   part('detail-host',key,key?VIEWS[detail]:null);
-  persist();
+  if(!preview)persist();
 }
+let previewBase=null;
 function update(patch,mode='replace') {
   ++exampleSequence;
   const old=state;
   const next={...old,...patch};
   if (patch.view && !Object.hasOwn(patch,'detail')) next.detail=viewName(patch.view);
-  if (patch.view && !patch.pane) next.pane=next.detail==='proof' && next.proof.tab==='lifts'?'lifts':'tools';
+  if (patch.view && !patch.pane) next.pane='tools';
   if(next.detail) next.view=viewName(next.detail)||old.view;
   if (Object.hasOwn(patch,'r') && !Object.hasOwn(patch,'cutoff')) next.cutoff=powerOfTen(next.r);
   if(!validCutoff(next.cutoff)||!validInteger(next.selected)) return notify('Choose whole numbers up to 10²⁴ and an endpoint of at least 1.');
@@ -230,26 +233,38 @@ function update(patch,mode='replace') {
   if(old.cutoff!==next.cutoff || old.selected!==next.selected) {
     next.proof={...proofAtSelection(next),page:0};
   }
-  const pushed=mode==='push' || next.pane!==old.pane || (next.pane==='tools' && activeTool(next)!==activeTool(old));
-  if(pushed) address(true);
+  next.scene=sceneState({...next.scene,part:old.selected!==next.selected&&!patch.scene?'':next.scene.part},next.selected);
+  next.proof={...next.proof,m:liftCount(next.proof.m)};
+  if(mode==='preview'){
+    previewBase??=old;state=next;render(false,true);return;
+  }
+  const settled=previewBase||old;previewBase=null;
+  const pushed=mode==='push' || next.pane!==settled.pane || (next.pane==='tools' && activeTool(next)!==activeTool(settled));
+  if(pushed){state=settled;address(true);}
   state=next;
   address(!pushed);
   render(Object.hasOwn(patch,'cell') && Object.hasOwn(patch,'epsilon') && Object.hasOwn(patch,'proof'));
-  if(old.selected!==state.selected || old.cutoff!==state.cutoff || old.proof.model!==state.proof.model) {
-    $('#live-selection').textContent='Tick '+state.selected+' at endpoint '+state.cutoff+'. '+($('#reading h2')?.textContent||'');
-  }
+  if(settled.selected!==state.selected || settled.cutoff!==state.cutoff || settled.proof.model!==state.proof.model)
+    announce('Number '+state.selected+' of '+state.cutoff+'. '+$('#observation').textContent);
+  else if(settled.scene.copies!==state.scene.copies || settled.scene.part!==state.scene.part || settled.proof.m!==state.proof.m)
+    announce($('#observation').textContent);
+}
+function announce(message){$('#live-selection').textContent=message;}
+function cancelPreview(){
+  if(previewBase){state=previewBase;previewBase=null;render();}
 }
 function focusArea(id) {
-  const area=id==='reading' ? $('#reading .reading-verdict') || $('#reading') :
-    id==='further' ? $('#pane-'+state.pane) : $('#'+id);
-  if(!area) return;
+  const area=$('#'+id)||work;
   if(!area.hasAttribute('tabindex')) area.tabIndex=-1;
   area.focus({preventScroll:true});
 }
-function openPane(pane,focus=true) {
-  if(!Object.hasOwn(panes,pane)) return;
-  if(state.pane!==pane) update({pane},'push');
-  if(focus) focusArea('pane-'+pane);
+function openPane(name,setFocus=true) {
+  const f=({field:'number',inspect:'gap'})[name]||name;
+  if(name==='tools'){update({pane:'tools',detail:null},'push');return;}
+  if(!Object.hasOwn(objects,f))return;
+  if(state.pane==='tools')update({pane:'field'},'push');
+  instrument.focus(f,name==='inspect'?{why:true,rule:'proof'}:{});
+  if(setFocus)focusArea('work');
 }
 function openTool(view,options={}) {
   if(!viewName(view)) return;
@@ -263,19 +278,26 @@ function openTool(view,options={}) {
   if(view==='proof' && settings.tab==='lifts') return openPane('lifts');
   update({pane:'tools',detail:view,view,[key]:settings},'push');
   $('.tool-content').scrollTop=0;
-  focusArea('further');
+  focusArea('detail-tool');
 }
 function select(value,view) {
   const selected=String(value);
   if(!validInteger(selected)) return notify('Choose a whole number from 0 through 10²⁴.');
   if(view && (view!==state.detail || state.pane!=='tools')) {
     update({selected,detail:viewName(view),view:viewName(view)||state.view},'push');
-    if(viewName(view)) focusArea('further');
+    if(viewName(view)) focusArea('detail-tool');
   } else {
     update({selected});
   }
 }
-const ctx={get state(){return state;},update,select,openTool,openPane,focusVerdict:()=>{openPane('field',false);focusArea('reading');},save:persist,download,notify};
+const advanced=$('#advanced');
+function previewBoundary(k,run){
+  openDialog('First contribution');
+  body.append(textElement('p','This term first passes the arithmetic tests at '+k+'. Move the number and endpoint there, then add one step to give it positive weight.'));
+  actions([['Go to '+k,()=>{closeDialog();run();}],['Stay here',closeDialog]]);
+}
+const ctx={get state(){return state;},update,select,openTool,openPane,focusVerdict:()=>openPane('inspect'),save:persist,download,notify,announce,cancelPreview,previewBoundary};
+const instrument=createInstrument(ctx);
 function textElement(tag,text){const e=document.createElement(tag);e.textContent=text;return e;}
 function commandButton(label,callback){
   const b=textElement('button',label); b.type='button';
@@ -317,7 +339,7 @@ function menu(){
 }
 function help(){
   openDialog('Help and sources');
-  body.append(textElement('p','Choose a tick and endpoint, then press Apply. Pulse locates the tick on the membrane. Copies compares one fraction of the cell with one grid step. Theta lifts counts prime factors through successive lifts. Inspect shows what the selected tick contributes to the proof. Tools opens the full calculators and proof sources.'));
+  body.append(textElement('p','Drag the number or type a coordinate. Touch its cell to inspect a part. Touch the gap to change what the marks count. The Move control and arrow buttons offer the same operations by keyboard. Explore opens worked examples and the full calculators.'));
   heading('Terms in the drawing and proof');
   const definitions=document.createElement('dl');definitions.className='guide-definitions';
   const terms=[
@@ -345,7 +367,9 @@ async function readExample(id) {
   const res=await fetch(new URL('./examples/'+id+'.json',import.meta.url));
   if(!res.ok) throw Error('Example could not be loaded.');
   const example=parseRecord(await res.text());
-  return {...example,pane:'field',proof:proofAtSelection(example),detail:null,theme:state.theme};
+  const focus=id==='13-of-20'?'copies':['first-term','million-ticks','prime-power','83-at-100'].includes(id)?'gap':'number';
+  const scene=sceneState({...example.scene,focus,rule:id==='prime-power'?'powers':focus==='gap'?'proof':'primes',scale:focus==='copies'?'unit':'membrane',why:false},example.selected);
+  return {...example,scene,pane:'field',proof:proofAtSelection(example),detail:null,theme:state.theme};
 }
 function exampleCommands(){
   return Object.entries(EXAMPLES).map(([id,label])=>({
@@ -355,17 +379,22 @@ function exampleCommands(){
   }));
 }
 function stepCommands() {
-  return Array.from($('#operands').querySelectorAll('[data-step]'),button=>({
-    label:button.getAttribute('aria-label'),scope:'Inputs',run:()=>button.click()
-  }));
+  return Object.entries(objects).map(([id,label])=>({label,scope:'Ruler',run:()=>openPane(id)}));
+}
+function explore(){
+  openDialog('Explore');
+  const list=document.createElement('div');list.className='explore-objects';
+  for(const c of stepCommands())list.append(commandButton(c.label,()=>{closeDialog();c.run();}));
+  body.append(list);
+  actions([['Worked examples',examples],['Calculators and sources',()=>{closeDialog();openPane('tools');}],['Commands',commands]]);
 }
 function allCommands(){
   const cmds=Array.from($('#detail-tool').options).slice(1).map(o=>({
     label:o.textContent,scope:'Tools',run:()=>openTool(proofTabs.includes(o.value)?'proof':o.value,proofTabs.includes(o.value)?{tab:o.value}:{})
   }));
-  cmds.push(...Object.entries(panes).map(([id,label])=>({label,scope:'Work surface',run:()=>openPane(id)})),...stepCommands(),...exampleCommands(),{label:'Workspace options',scope:'Workspace',run:menu},{label:'Help and sources',scope:'Workspace',run:help},{label:'Export workspace',scope:'Workspace',run:fileExport},{label:'Import workspace',scope:'Workspace',run:()=>$('#file-import').click()},{label:'Copy workspace link',scope:'Workspace',run:share},{label:'Show full controls',scope:'Workspace',run:()=>update({frame:'ordinary'})});
+  cmds.push(...stepCommands(),...exampleCommands(),{label:'Workspace options',scope:'Workspace',run:menu},{label:'Help and sources',scope:'Workspace',run:help},{label:'Export workspace',scope:'Workspace',run:fileExport},{label:'Import workspace',scope:'Workspace',run:()=>$('#file-import').click()},{label:'Copy workspace link',scope:'Workspace',run:share},{label:'Show full controls',scope:'Workspace',run:()=>update({frame:'ordinary'})});
   const seen=new Set(cmds.map(c=>c.label));
-  for(const button of work.querySelectorAll('button:not(:disabled)')){
+  for(const button of (advanced.open?advanced:work).querySelectorAll('button:not(:disabled)')){
     const label=(button.getAttribute('aria-label')||button.textContent.trim()||button.title).trim();
     if(!label||seen.has(label)||button.closest('[hidden]'))continue;
     seen.add(label);
@@ -389,15 +418,11 @@ function commands(){
   filter();field.focus();
 }
 $('#commands').onclick=commands;$('#workspace-menu').onclick=menu;$('#dismiss').onclick=closeDialog;
-$('#inspect-term').onclick=()=>{update({pane:'inspect',proof:{...state.proof,inspector:'term'}},'push');focusArea('pane-inspect');};
-$('.inspect-switch').onclick=e=>{
-  const inspector=e.target.closest('[data-inspector]')?.dataset.inspector;
-  if(!inspector) return;
-  update({proof:{...state.proof,inspector}});
-  $('.inspect-layout').scrollTop=0;
-};
-$('.brand').onclick=e=>{e.preventDefault();openPane('field');};
-$('.dock').onclick=e=>{const b=e.target.closest('[data-pane]');if(b)openPane(b.dataset.pane,false);};
+$('#explore').onclick=explore;
+$('.brand').onclick=e=>{e.preventDefault();openPane('number');};
+function returnToRuler(){update({pane:'field'},'push');focusArea('work');}
+$('#close-advanced').onclick=returnToRuler;
+advanced.addEventListener('cancel',e=>{e.preventDefault();returnToRuler();});
 $('#reveal').onclick=()=>update({frame:'ordinary'});
 dialog.addEventListener('close',()=>{if(!dialog.open&&document.activeElement===document.body&&paletteOpener?.isConnected)paletteOpener.focus({preventScroll:true});});
 dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeDialog();}});
@@ -408,7 +433,7 @@ async function loadExample(id) {
     if(sequence===exampleSequence){update(next,'push');focusArea('work');}
   } catch(error) { if(sequence===exampleSequence) notify(error.message); }
 }
-$('#examples').onclick=()=>{
+function examples(){
   openDialog('Worked examples');
   const list=document.createElement('div');
   list.className='example-list';
@@ -424,41 +449,32 @@ function chooseTool(tool) {
 $('#detail-tool').onchange=e=>chooseTool(e.target.value);
 for(const option of Array.from($('#detail-tool').options).slice(1))
   $('#tool-list').append(commandButton(option.textContent,()=>chooseTool(option.value)));
-function enteredOperands() {
-  const number=$('#selected-number'),endpoint=$('#endpoint');
-  const k=number.value.trim(), x=endpoint.value.trim();
-  number.setCustomValidity(validInteger(k)?'':'Enter a whole number from 0 through 10²⁴.');
-  endpoint.setCustomValidity(validCutoff(x)?'':'Enter a whole number from 1 through 10²⁴.');
-  if(!$('#operands').reportValidity()) return null;
-  return {selected:canonical(k),cutoff:canonical(x)};
+function editOperand(input,preview) {
+  const number=input.id==='selected-number', raw=input.value.trim();
+  const valid=(number?validInteger:validCutoff)(raw);
+  input.setCustomValidity(valid?'':number?'Enter a whole number from 0 through 10²⁴.':'Enter an endpoint from 1 through 10²⁴.');
+  if(!valid)return false;
+  if(number)instrument.move(canonical(raw),preview?'preview':'commit');
+  else instrument.cutoff(BigInt(raw),preview?'preview':'replace');
+  input.value=preview?raw:canonical(raw);
+  return true;
 }
-function applyOperands(values) {
-  update(values,'push');
-  $('#selected-number').value=state.selected;
-  $('#endpoint').value=state.cutoff;
+for(const input of $('#operands').querySelectorAll('input')){
+  input.onfocus=()=>{
+    const name=input.id==='endpoint'?'endpoint':'number';
+    if(state.scene.focus!==name)instrument.focus(name);
+  };
+  input.oninput=()=>editOperand(input,true);
+  input.onblur=()=>{
+    if(!editOperand(input,false)) {
+      notify(input.validationMessage);cancelPreview();
+      input.value=input.id==='endpoint'?state.cutoff:state.selected;input.setCustomValidity('');
+    }
+  };
 }
-$('#operands').oninput=e=>{e.target.setCustomValidity('');};
 $('#operands').onsubmit=e=>{
-  e.preventDefault();const values=enteredOperands();
-  if(!values) return;
-  applyOperands(values);
-  if(matchMedia('(pointer:coarse)').matches && document.activeElement?.matches('#operands input'))
-    focusArea('pane-'+state.pane);
-};
-$('#operands').onclick=e=>{
-  const op=e.target.closest('[data-step]')?.dataset.step;
-  if(!op)return;
-  const values=enteredOperands();if(!values)return;
-  if(op==='previous' || op==='next') {
-    const n=(op==='previous'?previousPrime:nextPrime)(BigInt(values.selected));
-    if(n===null)return notify('There is no '+op+' prime in the supported range.');
-    values.selected=String(n);
-  } else {
-    const x=BigInt(values.cutoff)+(op==='higher'?1n:-1n);
-    if(x<1n||x>MAX_INTEGER)return notify('The endpoint must be between 1 and 10²⁴.');
-    values.cutoff=String(x);
-  }
-  applyOperands(values);
+  e.preventDefault();const input=document.activeElement;
+  if(input?.matches('#operands input') && editOperand(input,false))input.blur();
 };
 $('#file-import').addEventListener('change',async e=>{
   const file=e.target.files[0];e.target.value='';if(!file)return;
@@ -466,20 +482,22 @@ $('#file-import').addEventListener('change',async e=>{
   try {
     if(file.size>limits.bytes)throw Error('Workspace exceeds the supported size.');
     const restored=parseRecord(await file.text());address(true);if(dialog.open)closeDialog();
-    state={...restored,proof:proofAtSelection(restored)};render(true);address(false);notify('Workspace imported.');
+    previewBase=null;instrument.settle();state={...restored,proof:proofAtSelection(restored)};render(true);address(false);notify('Workspace imported.');
   } catch(error){if(state!==before){state=before;render();}notify('Import failed. '+error.message);}
 });
 window.addEventListener('popstate',e=>{
+  previewBase=null;instrument.settle();
   try { state=e.state ? readRecord(e.state) : restoreAddress(false); }
   catch { state=restoreAddress(false); }
   render(true);
 });
 window.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.isComposing)return;
-  if(document.querySelector('dialog[open]:not(#utility)'))return;
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();dialog.open?closeDialog():commands();return;}
+  if(document.querySelector('dialog[open]:not(#utility)'))return;
   if(dialog.open||e.metaKey||e.ctrlKey||e.altKey||e.target.closest?.('input,textarea,select,[contenteditable=true]'))return;
-  if(e.key==='?'){e.preventDefault();help();}
+  if(e.key==='Escape'&&state.scene.why){e.preventDefault();instrument.toggleWhy(false);}
+  else if(e.key==='?'){e.preventDefault();help();}
   else if(e.key.toLowerCase()==='c'){e.preventDefault();update({frame:state.frame==='ordinary'?'zen':'ordinary'});}
 });
 media.addEventListener('change',()=>{if(state.theme==='system')render();});
@@ -488,7 +506,7 @@ $('#cmd-key').textContent=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ K':'Ct
 state=restoreAddress(true);
 const entry=new URL(location.href);
 if(entry.searchParams.has('example') && !entry.hash.startsWith('#workspace=')) {
-  try { state=await readExample(entry.searchParams.get('example')); const pane=entry.searchParams.get('pane'); if(Object.hasOwn(panes,pane))state.pane=pane; }
+  try { state=fromParams(await readExample(entry.searchParams.get('example')),entry.searchParams); }
   catch(error) { openingIssue=error.message; }
 }
 render();

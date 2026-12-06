@@ -8,12 +8,13 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = (
     "index.html", "app.js", "style.css", "prime.svg", "math.js",
+    "instrument.js", "ruler.js", "ruler.css", "stack.js", "pulse-rules.js", "pulse-search-worker.js",
     "cells.js", "cells.css", "epsilon.js", "epsilon-worker.js", "epsilon.css",
     "proof.js", "proof-worker.js", "proof-data.js", "proof.css",
     "membrane.js", "membrane.css", "term-reading.js", "term-reading.css",
     "discoveries.js", "discoveries.css", "examples/first-term.json",
     "examples/prime-power.json", "USAGE.txt", "pack.py", "examples/47-cell.json",
-    "examples/83-at-100.json", "examples/million-ticks.json",
+    "examples/83-at-100.json", "examples/million-ticks.json", "examples/13-of-20.json",
 )
 
 

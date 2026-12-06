@@ -98,6 +98,7 @@ body[data-frame=zen] .proof-route-meta { border:0;padding:0 }
 .lift-row { color:var(--ink) }
 .lift-row.current { color:var(--accent) }
 .lift-row text { fill:currentColor;font:14px var(--mono);dominant-baseline:middle }
+.lift-carried {fill:var(--muted);font:14px var(--mono)}
 .lift-totals { gap:.5rem 1rem;flex-wrap:wrap;padding:.35rem 0;justify-content:space-between }
 .lift-totals span { display:flex;align-items:baseline;gap:.45rem }
 .lift-totals b,.lift-equation { color:var(--ink);font-family:var(--mono) }
@@ -109,3 +110,13 @@ body[data-frame=zen] .proof-route-meta { border:0;padding:0 }
 .lift-bench .proof-ref { margin:.12rem .55rem .12rem 0 }
 .lift-bench :is(.lift-tabs,.lift-stages) button:focus-visible { outline-offset:-3px }
 body[data-frame=zen] .lift-bench .btn { display:inline-flex }
+.lift-overlay {min-width:0;width:100%;display:grid;gap:.15rem;border-block-start:1px solid var(--line);padding:.25rem .65rem}
+.lift-model,.lift-model label,.lift-overlay-counts {display:flex;align-items:center;gap:.4rem}
+.lift-model,.lift-overlay-counts {justify-content:space-between;flex-wrap:wrap}
+.lift-model select {font-family:var(--mono);max-width:6rem}
+.lift-new-layer {display:block;width:100%;height:auto;max-height:2.8rem;color:var(--accent)}
+.lift-new-layer .lift-earlier {color:var(--ink)}
+.lift-additional>circle:first-child {stroke-dasharray:2.5 1.5}
+.lift-overlay-counts,.lift-carry {font-variant-numeric:tabular-nums}
+.lift-overlay-counts b {font-family:var(--mono)}
+.lift-source {width:fit-content;color:var(--muted);text-underline-offset:2px}

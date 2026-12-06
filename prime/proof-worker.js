@@ -27,6 +27,13 @@ function sieve(limit) {
   cachedLimit = limit;
 }
 
+// The pulse counter shares these lookup tables and treats them as read-only.
+export function primePowerTable(limit) {
+  assertInt(limit,1,SUM_LIMIT,'Prime-power tables cover 1 through 1,000,000.');
+  sieve(limit);
+  return {baseAt,powerAt};
+}
+
 function primePower(k) {
   if (k <= cachedLimit) return [baseAt[k], powerAt[k]];
   if (k === 1) return [0, 0];
