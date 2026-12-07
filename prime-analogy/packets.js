@@ -9,7 +9,7 @@ const number = new Intl.NumberFormat('en-US');
 const fmt = n => number.format(n);
 const noun = (n, unit) => fmt(n) + ' ' + unit + (n === 1 ? '' : 's');
 
-function text(x, y, value, color = ink, anchor = 'start', size = 13) {
+function text(x, y, value, color = ink, anchor = 'start', size = 14) {
   return `<text x="${x}" y="${y}" fill="${color}" text-anchor="${anchor}" font-size="${size}">${value}</text>`;
 }
 function stroke(x1, y1, x2, y2, color = line, extra = '') {
@@ -19,17 +19,17 @@ function box(x, y, w, h, fill, outline = 'none', extra = '') {
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${outline}" ${extra}/>`;
 }
 function svg(label, drawing, h = 210) {
-  return `<svg class="diagram" viewBox="0 0 380 ${h}" role="img" aria-label="${label}" width="100%" style="display:block;max-height:340px">
+  return `<svg class="diagram" viewBox="0 0 380 ${h}" role="img" aria-label="${label}" width="100%">
     <defs><pattern id="gauge-hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M-1 1l2 -2M0 6l6 -6M5 7l2 -2" fill="none" stroke="${muted}" stroke-opacity=".55"/></pattern></defs>${drawing}</svg>`;
 }
-function mount(host, controls) {
-  host.innerHTML = `<figure class="figure"><div data-drawing></div><figcaption></figcaption></figure>
-    <div class="controls">${controls}</div><p class="readout" aria-live="polite" aria-atomic="true"></p><p class="explain"></p>`;
+function mount(host, controls, more = '') {
+  host.innerHTML = `<figure class="figure"><div data-drawing></div></figure>
+    <div class="controls">${controls}</div><p class="readout" aria-live="polite" aria-atomic="true"></p><details class="notes"><summary>About this measurement</summary><p class="explain"></p><p data-caption></p>${more}</details>`;
   return {
     find: s => host.querySelector(s),
     paint(graphic, caption, outcome, explanation) {
       host.querySelector('[data-drawing]').innerHTML = graphic;
-      host.querySelector('figcaption').textContent = caption;
+      host.querySelector('[data-caption]').textContent = caption;
       host.querySelector('.readout').textContent = outcome;
       host.querySelector('.explain').textContent = explanation;
     }
@@ -81,12 +81,11 @@ function stackAgainstGauge(quantity, groupSize, opening = 50, tied = false) {
 }
 
 export function eleven(host) {
-  const ui = mount(host, `<label class="field">Packing stage <input type="range" min="1" max="24" value="1" data-stage></label>
-    <div class="actions"><button type="button" data-prev>Back one step</button><button type="button" data-next>Add a sheet</button></div>
-    <label class="field">Jump to a stage <select data-jump><option value="">Choose a stage</option><option value="1">One loose sheet</option><option value="11">Eleven loose sheets</option><option value="12">Tie one packet</option><option value="15">Four packets</option><option value="16">Try the fifth packet</option><option value="23">Wrap eleven packets</option><option value="24">Stack eleven bundles</option></select></label>`);
-  const slider = ui.find('[data-stage]'), back = ui.find('[data-prev]'), next = ui.find('[data-next]'), jump = ui.find('[data-jump]');
+  const ui = mount(host, `<label class="field">Stage <select data-jump><option value="" disabled>Between stages</option><option value="1">One loose sheet</option><option value="11">Eleven loose sheets</option><option value="12">Tie one packet</option><option value="15" selected>Four packets</option><option value="16">Five packets</option><option value="23">Wrap eleven packets</option><option value="24">Stack eleven bundles</option></select></label>
+    <div class="actions"><button type="button" data-prev>Undo a step</button><button type="button" data-next>Add a packet</button></div>`);
+  const back = ui.find('[data-prev]'), next = ui.find('[data-next]'), jump = ui.find('[data-jump]');
+  let stage = 15;
   function render() {
-    const stage = Number(slider.value);
     const loose = stage <= 11;
     const packets = loose ? 0 : Math.min(11, stage - 11);
     const bundle = stage >= 23;
@@ -94,7 +93,7 @@ export function eleven(host) {
     const description = loose ? noun(stage, 'loose sheet') : stage === 24 ? '11 bundles of 121' :
       bundle ? '11 packets in a bundle' : noun(packets, 'packet') + ' of 11';
     let drawing = text(14, 24, loose ? 'Loose paper' : bundle ? 'Inside one bundle' : 'Inside one packet');
-    drawing += text(200, 24, 'Test the whole stack');
+    drawing += text(200, 24, 'Against the block');
     drawing += stroke(179, 15, 179, 192);
     if (bundle) {
       for (let i = 0; i < 11; i++) {
@@ -125,13 +124,11 @@ export function eleven(host) {
     back.disabled = stage === 1;
     next.disabled = stage === 24;
     next.textContent = stage < 11 ? 'Add a sheet' : stage === 11 ? 'Tie the packet' : stage < 22 ? 'Add a packet' : stage === 22 ? 'Wrap the bundle' : 'Stack 11 bundles';
-    slider.setAttribute('aria-valuetext', description);
-    jump.value = [...jump.options].some(o => o.value === slider.value) ? slider.value : '';
+    jump.value = [...jump.options].some(option => Number(option.value) === stage) ? String(stage) : '';
   }
-  slider.oninput = render;
-  back.onclick = () => { slider.stepDown(); render(); };
-  next.onclick = () => { slider.stepUp(); render(); };
-  jump.onchange = () => { if (jump.value) { slider.value = jump.value; render(); } };
+  back.onclick = () => { stage--; render(); };
+  next.onclick = () => { stage++; render(); };
+  jump.onchange = () => { if (jump.value) stage = Number(jump.value); render(); };
   render();
 }
 
@@ -153,7 +150,7 @@ function bindInteger(input, minimum, maximum, apply) {
 
 export function seven(host) {
   const ui = mount(host, `<label class="field">Group size <input type="number" required inputmode="numeric" min="1" max="1000" value="7" data-size></label>
-    <label class="field">Change the packets <select data-claim><option value="plain">Keep them identical</option><option value="all">Add one sheet to each</option><option value="one">Add one sheet to the first</option><option value="swap">Move one from second to first</option></select></label>`);
+    <label class="field">Extra sheet <select data-claim><option value="plain">None</option><option value="all">Add to each packet</option><option value="one">Add to the first</option><option value="swap">Move one to the first</option></select></label>`);
   const sizeInput = ui.find('[data-size]'), select = ui.find('[data-claim]');
   let size = 7;
   function render() {
@@ -162,14 +159,14 @@ export function seven(host) {
     const mode = select.value;
     const total = size * size + (mode === 'all' ? size : mode === 'one' ? 1 : 0);
     const packet = i => size + (mode === 'all' || (mode === 'one' || mode === 'swap') && i === 0 ? 1 : mode === 'swap' && i === 1 ? -1 : 0);
-    let drawing = text(14, 24, 'Inside the packets') + text(200, 24, 'Test the whole stack') + stroke(179, 15, 179, 192);
+    let drawing = text(14, 24, 'Inside the packets') + text(200, 24, 'Against the block') + stroke(179, 15, 179, 192);
     const show = Math.min(size, 7), width = Math.min(49, (143 - (show - 1) * 3) / show);
     const sheetHeight = Math.min(10, 101 / (size + 1));
     for (let i = 0; i < show; i++) {
       const x = 18 + i * (width + 3), n = packet(i);
       drawing += detailPacket(x, 161, width, n * sheetHeight, n, true, n > size);
     }
-    drawing += text(16, 188, size > show ? 'First 7 packets shown' : noun(size, 'packet'), ink);
+    drawing += text(16, 188, size > show ? 'First 7 shown' : noun(size, 'packet'), ink);
     // Individually sized packets retain their true cumulative boundaries.
     drawing += stackAgainstGauge(total, total, 50);
     if (size <= 22) {
@@ -220,11 +217,11 @@ function rulerShelf(x, steps, paper, block, title) {
 }
 
 export function scale(host) {
-  const ui = mount(host, `<label class="field">Steps on the shelf <input type="number" required min="1" max="1000000" inputmode="numeric" value="1000" data-ruler></label>
-    <label class="field">Sheets per packet <input type="number" required min="1" max="1000" inputmode="numeric" value="997" data-paper></label>
-    <label class="field">Gauge block <select data-block><option value="0">Empty shelf</option><option value="1">Block half the shelf</option></select></label>
-    <div class="actions"><button type="button" data-steps="1000">1,000 steps</button><button type="button" data-steps="1000000">1,000,000 steps</button></div>`);
-  const ruler = ui.find('[data-ruler]'), paper = ui.find('[data-paper]'), gauge = ui.find('[data-block]');
+  const ui = mount(host, `<label class="field">Shelf <select data-preset><option value="1000">1,000 steps</option><option value="1000000">1,000,000 steps</option><option value="" disabled>Custom ruler</option></select></label>
+    <label class="field">Block <select data-block><option value="0">Empty shelf</option><option value="1">Fill half the shelf</option></select></label>`,
+    `<p><label>Ruler steps <input type="number" min="1" max="1000000" required value="1000" data-ruler></label>
+    <label>Sheets per packet <input type="number" min="1" max="1000" required value="997" data-paper></label></p>`);
+  const ruler = ui.find('[data-ruler]'), paper = ui.find('[data-paper]'), gauge = ui.find('[data-block]'), preset = ui.find('[data-preset]');
   let steps = 1000, size = 997;
   function render() {
     const block = gauge.value === '1' ? steps / 2 : 0, opening = steps - block;
@@ -237,13 +234,13 @@ export function scale(host) {
       `The shelves have the same physical height. Each small ruler division shown spans one tenth of a shelf. An arrow marks a stack that continues above the shelf.`,
       status,
       `Each fresh sheet is 1/${fmt(steps)} of this shelf. Tie ${noun(size, 'sheet')} per packet, then tie ${noun(size, 'packet')} into a bundle. ${half}A million-step shelf is convenient because 1,000 × 1,000 fills it exactly. You can enter another ruler size to test the same packing rule.`);
-    for (const button of host.querySelectorAll('[data-steps]')) button.setAttribute('aria-pressed', String(Number(button.dataset.steps) === steps));
+    preset.value = steps === 1000 || steps === 1000000 ? String(steps) : '';
   }
   bindInteger(ruler, 1, 1000000, n => { steps = n; render(); });
   bindInteger(paper, 1, 1000, n => { size = n; render(); });
   gauge.onchange = render;
-  for (const button of host.querySelectorAll('[data-steps]')) button.onclick = () => {
-    ruler.value = button.dataset.steps;
+  preset.onchange = () => {
+    ruler.value = preset.value;
     ruler.dispatchEvent(new Event('input'));
   };
   render();

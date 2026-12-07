@@ -1,178 +1,232 @@
 import { isPrime, primeCount } from './counts.js';
 
-const nfmt = n => n.toLocaleString('en-US');
-const ink = 'var(--ink)', line = 'var(--line)', accent = 'var(--accent)', muted = 'var(--muted)', warn = 'var(--warn)';
-function exact(a,b) {
-  let u=Math.abs(a), v=b;
-  while(v) [u,v]=[v,u%v];
-  return b===u ? String(a/u) : a/u+'/'+b/u;
+const ink = 'var(--ink)';
+const accent = 'var(--accent)';
+const muted = 'var(--muted)';
+const warn = 'var(--warn)';
+const line = 'var(--line)';
+const tint = 'var(--tint)';
+const surface = 'var(--surface)';
+const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const fmt = n => number.format(n);
+
+function fraction(a, b) {
+  let x = Math.abs(a), y = b;
+  while (y) [x, y] = [y, x % y];
+  return b === x ? String(a / x) : (a / x) + '/' + (b / x);
 }
-const stroke = (x1,y1,x2,y2,color=ink,width=1,dash='') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}" ${dash?'stroke-dasharray="'+dash+'"':''}/>`;
-const box = (x,y,w,h,fill,border=line) => `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(0,h)}" fill="${fill}" stroke="${border}" />`;
-const label = (x,y,txt,anchor='start',color=ink,weight=450) => `<text x="${x}" y="${y}" text-anchor="${anchor}" fill="${color}" font-size="14.5" font-weight="${weight}">${txt}</text>`;
-const svg = (w,h,alt,body) => `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${alt}"><title>${alt}</title><defs><pattern id="hatch" patternUnits="userSpaceOnUse" width="7" height="7"><path d="M-2 2L2 -2M0 7L7 0M5 9L9 5" stroke="${muted}" stroke-width="1" opacity=".65"/></pattern></defs>${body}</svg>`;
-function stack(x,floor,width,height,sheets) {
-  if(!sheets) return stroke(x,floor,x+width,floor,line);
-  const y=floor-height;
-  let shape=box(x,y,width,height,'var(--tint)',accent);
-  const layers=Math.min(sheets,Math.floor(height/4));
-  for(let j=1;j<layers;j++)shape+=stroke(x+1,floor-height*j/layers,x+width-1,floor-height*j/layers,accent,.8);
-  return shape;
+
+function rule(x1, y1, x2, y2, color = ink, width = 1, dash = '') {
+  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}" stroke-dasharray="${dash}"/>`;
 }
-const figure = caption => `<figure class="figure"><div data-drawing></div><figcaption>${caption}</figcaption></figure>`;
-const meter = (name,caption,min,max,step=1) => `<label class="meter"><span>${caption}</span><input type="range" name="${name}" min="${min}" max="${max}" step="${step}"><output data-value="${name}"></output></label>`;
-const button = (name,caption) => `<button type="button" data-act="${name}">${caption}</button>`;
-function plate(host,markup) {
-  host.innerHTML='<section class="plate">'+markup+'</section>';
-  const get=q=>host.querySelector(q);
-  return {
-    get, input:n=>get('[name="'+n+'"]'),
-    set(n,value){const field=get('[name="'+n+'"]');field.value=value;const o=get('[data-value="'+n+'"]');if(o)o.textContent=nfmt(value);},
-    draw(content){get('[data-drawing]').innerHTML=content;},
-    observe(content){get('.readout').textContent=content;},
-    button(n,fn){get('[data-act="'+n+'"]').onclick=fn;}
-  };
+function box(x, y, width, height, fill, edge = line) {
+  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${fill}" stroke="${edge}"/>`;
+}
+function label(x, y, text, anchor = 'start', color = ink) {
+  return `<text x="${x}" y="${y}" text-anchor="${anchor}" fill="${color}" font-size="14">${text}</text>`;
+}
+function drawing(description, scene, interactive = false) {
+  return `<svg viewBox="0 0 340 190" role="${interactive ? 'group' : 'img'}" aria-label="${description}">
+    <title>${description}</title>
+    <defs><pattern id="wood" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M-1 1l2 -2 M0 7l7 -7 M6 8l2 -2" fill="none" stroke="${muted}" stroke-width=".7"/></pattern></defs>
+    ${scene}</svg>`;
+}
+function stack(x, floor, width, height, sheets, color = accent) {
+  if (!sheets || !height) return rule(x, floor, x + width, floor, line);
+  let scene = box(x, floor - height, width, height, tint, color);
+  const layers = Math.min(sheets, Math.floor(height / 4));
+  for (let j = 1; j < layers; j++) {
+    const y = floor - height * j / layers;
+    scene += rule(x, y, x + width, y, color, .7);
+  }
+  return scene;
+}
+function slider(name, caption, min, max, initial) {
+  return `<label class="meter"><span>${caption}</span><input type="range" name="${name}" min="${min}" max="${max}" value="${initial}"><output data-value="${name}"></output></label>`;
+}
+function menu(name, caption, choices, initial) {
+  const options = choices.map(([value, text]) => `<option value="${value}"${String(value) === String(initial) ? ' selected' : ''}>${text}</option>`);
+  return `<label class="field"><span>${caption}</span><select name="${name}">${options.join('')}</select></label>`;
+}
+function experiment(host, controls, notes) {
+  host.innerHTML = `<figure class="figure"></figure><div class="controls">${controls}</div>
+    <p class="readout" aria-live="polite"></p><details class="notes"><summary>Notes</summary>${notes}</details>`;
+  const figure = host.querySelector('figure');
+  const result = host.querySelector('.readout');
+  const fields = Object.fromEntries([...host.querySelectorAll('[name]')].map(input => [input.name, input]));
+  const outputs = Object.fromEntries([...host.querySelectorAll('[data-value]')].map(o => [o.dataset.value, o]));
+  return { figure, fields, outputs, show(scene, text) { figure.innerHTML = scene; result.textContent = text; } };
 }
 
 export function pile(host) {
-  const ui=plate(host,figure('Tap a mark or move the slider. Each diamond is a prime and adds one sheet to the pile.')+
-    '<div class="controls"><label class="field">Shelf divisions <select name="scale"><option>20</option><option>121</option><option>1000</option><option>1000000</option></select></label><label><input type="checkbox" name="block"> Insert a half-shelf block</label></div>'+
-    meter('n','Count through',1,20)+'<div class="actions">'+button('back','Previous mark')+button('next','Next mark')+button('end','Count to the end')+'</div>'+
-    '<p class="readout" aria-live="polite"></p><details><summary>Why does 121 add nothing?</summary><p>A prime has exactly two positive divisors. At 11 you can divide by 1 or 11, so you put down a sheet. At 121 you can also divide by 11. Making a separate bundle of 11 packets, each containing 11 sheets, explains that extra divisor.</p></details>');
-  let n=11,X=20;
-  function render(){
-    const total=primeCount(n), qualifies=isPrime(n), block=ui.input('block').checked;
-    ui.set('n',n);
-    ui.get('[data-act="back"]').disabled=n===1;ui.get('[data-act="next"]').disabled=n===X;
-    const start=Math.max(1,Math.min(n-3,X-6)),floor=167,top=38,height=floor-top;
-    let scene=label(20,24,'Counting marks')+label(285,24,'Paper pile','middle');
-    for(let j=0;j<7;j++){
-      const k=start+j,x=25+(j%4)*47,y=43+Math.floor(j/4)*48;
-      scene+='<g data-mark="'+k+'" role="button" tabindex="0" aria-label="Count through '+nfmt(k)+'" aria-pressed="'+(k===n)+'"><rect class="mark-target" x="'+(x-7)+'" y="'+(y-7)+'" width="44" height="42" fill="transparent"/>';
-      if(k===n)scene+=box(x-5,y-5,42,38,'var(--tint)',accent);
-      if(isPrime(k))scene+=`<path d="M${x+15} ${y+1}l4 4-4 4-4-4z" fill="${accent}"/>`;
-      const tick=k>999?String(k%1000).padStart(3,'0'):String(k);
-      scene+=label(x+15,y+25,tick,'middle',k>n?muted:ink,k===n?700:450)+'</g>';
+  const sizes = [20, 121, 1000, 1000000];
+  const ui = experiment(host,
+    menu('scale', 'Ruler ends at', sizes.map(x => [x, fmt(x)]), 20) + slider('n', 'Count through', 1, 20, 5),
+    '<p>Each step on this ruler is one sheet thick. A prime mark adds one sheet. At 11 you add a sheet because only 1 and 11 divide it evenly. At 121 you skip a sheet because 11 × 11 also makes 121. The number 1 has only one positive divisor.</p>' +
+    '<p>The small paper symbols mark the primes. Tap a number to count through it. On a long ruler, the pile drawing groups thin layers together and the sheet count stays exact.</p>');
+  const { scale, n } = ui.fields;
+  function render() {
+    const end = Number(scale.value), mark = Number(n.value);
+    const count = primeCount(mark), prime = isPrime(mark);
+    ui.outputs.n.textContent = fmt(mark);
+    const first = Math.max(1, Math.min(mark - 1, end - 2));
+    let scene = label(21, 27, 'Numbered marks') + label(273, 27, 'Paper pile', 'middle');
+    scene += rule(18, 92, 211, 92, ink, 1.8);
+    for (let i = 0; i < 3; i++) {
+      const k = first + i, x = 51 + 64 * i, current = k === mark;
+      scene += `<g data-mark="${k}" role="button" tabindex="0" aria-label="Count through ${fmt(k)}" aria-pressed="${current}">`;
+      scene += `<rect class="mark-target" x="${x - 32}" y="44" width="64" height="92" rx="3" fill="${current ? tint : 'transparent'}" stroke="${current ? accent : 'none'}"/>`;
+      if (isPrime(k)) {
+        scene += `<path d="M${x - 10} 54h14l6 6v13h-20z M${x + 4} 54v6h6" fill="${surface}" stroke="${accent}" stroke-width="1.4"/>`;
+      }
+      scene += rule(x - 31, 92, x + 31, 92, muted) + rule(x, 81, x, 98, ink, 1.4);
+      scene += label(x, 115, k === 1000000 ? '1M' : fmt(k), 'middle', current ? accent : ink);
+      scene += '</g>';
     }
-    scene+=label(20,163,nfmt(n)+(qualifies?' is prime':n===1?' is the unit':' is composite'));
-    scene+=stroke(208,top,361,top,ink,3)+stroke(215,top,215,floor,line,1.5)+stroke(208,floor,361,floor,ink,2);
-    scene+=stack(230,floor,102,height*total/X,total);
-    if(block)scene+=box(230,top,102,height/2,'url(#hatch)',muted);
-    scene+=label(285,190,nfmt(total)+' sheets','middle',accent,600);
-    const note=start+6>999?'Window '+nfmt(start)+'–'+nfmt(start+6)+' · last 3 digits shown':'Window '+start+'–'+(start+6);
-    scene+=label(20,213,note,'start',muted);
-    ui.draw(svg(386,228,'Counted through '+nfmt(n)+', yielding '+nfmt(total)+' sheets on a '+nfmt(X)+'-step shelf.',scene).replace('role="img"','role="group"'));
-    ui.observe((qualifies?'Add one sheet. ':'Skip this mark. ')+nfmt(total)+' prime sheet'+(total===1?'':'s')+' so far. '+nfmt(X-total)+' steps remain.'+(block?' The half-shelf block '+(X/2+total<=X?'fits.':'jams.'):''));
+    const floor = 145, shelf = 55;
+    scene += rule(221, shelf, 327, shelf, ink, 2) + rule(320, shelf, 320, floor, line);
+    scene += stack(235, floor, 75, (floor - shelf) * count / end, count) + rule(220, floor, 328, floor, ink, 2);
+    scene += label(273, 170, fmt(count) + (count === 1 ? ' sheet' : ' sheets'), 'middle', accent);
+    const what = prime ? fmt(mark) + ' is prime. Add one sheet.' : mark === 1 ? '1 has only one divisor. Skip it.' : fmt(mark) + ' has more than two divisors. Skip it.';
+    ui.show(drawing('Counting through ' + fmt(mark) + ' gives ' + fmt(count) + ' sheets on a ' + fmt(end) + '-step shelf.', scene, true),
+      what + ' The pile stands ' + fmt(count) + (count === 1 ? ' step' : ' steps') + ' high.');
   }
-  function chooseMark(event){
-    const tile=event.target.closest('[data-mark]');
-    if(!tile || (event.type==='keydown' && !['Enter',' '].includes(event.key)))return;
-    event.preventDefault();n=Number(tile.dataset.mark);render();
-    if(event.type==='keydown')ui.get('[data-mark="'+n+'"]').focus({preventScroll:true});
+  function choose(event) {
+    const target = event.target.closest('[data-mark]');
+    if (!target || (event.type === 'keydown' && ![' ', 'Enter'].includes(event.key))) return;
+    event.preventDefault();
+    n.value = target.dataset.mark;
+    render();
+    if (event.type === 'keydown') ui.figure.querySelector(`[data-mark="${n.value}"]`).focus({ preventScroll: true });
   }
-  ui.get('[data-drawing]').addEventListener('click',chooseMark);
-  ui.get('[data-drawing]').addEventListener('keydown',chooseMark);
-  ui.input('n').oninput=e=>{n=Number(e.target.value);render();};
-  ui.input('scale').onchange=e=>{X=Number(e.target.value);n=X;ui.input('n').max=X;render();};
-  ui.input('block').onchange=render;
-  ui.button('back',()=>{n=Math.max(1,n-1);render();});ui.button('next',()=>{n=Math.min(X,n+1);render();});
-  ui.button('end',()=>{n=X;render();});render();
+  ui.figure.addEventListener('click', choose);
+  ui.figure.addEventListener('keydown', choose);
+  scale.onchange = () => { n.max = scale.value; n.value = scale.value; render(); };
+  n.oninput = render;
+  render();
 }
 
 export function papers(host) {
-  const ui=plate(host,figure('Both piles start on the same table. The ruler measures the distance between their tops.')+
-    '<div class="controls"><label class="field">Paper and ruler <select name="pair"><option value="83,100">83 of 100</option><option value="97,100">97 of 100</option><option value="997,1000">997 of 1,000</option><option value="9973,10000">9,973 of 10,000</option><option value="13,20">13 of 20</option></select></label><label><input type="checkbox" name="aligned"> Draw the cell at its ruler width</label></div>'+
-    meter('copies','Sheets per pile',1,83)+'<div class="actions">'+button('one','One pair')+button('first','First whole step')+button('fill','Fill the cell')+'</div>'+
-    '<p class="readout" aria-live="polite"></p><details><summary>What is one unit of paper?</summary><p>Each odd prime cell has two equal lobes around one middle unit, its nucleus. If the entire cell fills the shelf, one nucleus takes up one cell unit. One grid step is called epsilon. Draw the cell at its ruler width and its nucleus spans exactly one grid step.</p><p><a href="/prime/?example=83-at-100&amp;pane=copies&amp;c=5&amp;groups=2">Repeat groups and compare rounding in the Prime workbench</a></p></details>');
-  let k=83,X=100,c=5;
-  function render(){
-    const aligned=ui.input('aligned').checked,div=aligned?X:k,h=138,base=182;
-    ui.set('copies',c);const threshold=Math.ceil(k/(X-k));
-    ui.get('[data-act="first"]').disabled=aligned || c===threshold;
-    ui.get('[data-act="one"]').disabled=c===1;ui.get('[data-act="fill"]').disabled=c===k;
-    const a=base-h*c/div,b=base-h*c/X;
-    let d=label(25,23,'Shelf height = 1')+stroke(26,44,237,44,muted,1,'4 4')+stroke(24,base,239,base,ink,1.7);
-    d+=stack(38,base,70,base-a,c)+stack(148,base,70,base-b,c);
-    d+=stroke(110,a,133,a,accent)+stroke(131,a,131,b,accent)+stroke(130,b,147,b,accent);
-    d+=label(73,204,'Cell paper','middle')+label(184,204,'Grid paper','middle');
-    d+=stroke(249,34,249,182,line)+label(262,56,'One sheet','start',muted)+label(262,82,'Cell   1/'+nfmt(div))+label(262,108,'Grid  1/'+nfmt(X));
-    d+=label(262,151,'Gap in steps','start',muted)+label(262,175,exact(c*(X-div),div),'start',accent,650);
-    ui.draw(svg(394,218,'Cell height '+exact(c,div)+', grid height '+exact(c,X)+'. Difference '+exact(c*(X-div),div)+' grid steps.',d));
-    ui.observe(aligned?'Both piles reach '+exact(c,X)+' of the shelf. Their sheets have equal thickness on this scale.':
-      c===k?'The cell pile fills the shelf. The other stops at '+nfmt(k)+' of '+nfmt(X)+' steps, leaving exactly '+nfmt(X-k)+' steps between them.':
-      (c===1?'One pair gives':nfmt(c)+' pairs give')+' a gap of '+exact(c*(X-k),k*X)+' shelf heights, or '+exact(c*(X-k),k)+' grid steps.');
+  const pairs = [[83, 100], [97, 100], [997, 1000], [9973, 10000], [13, 20]];
+  const ui = experiment(host,
+    menu('pair', 'Sheets to fill shelf', pairs.map(([k, x]) => [k + ',' + x, fmt(k) + ' / ' + fmt(x)]), '83,100') +
+    slider('copies', 'Each pile', 1, 83, 40),
+    '<p data-gap></p><p>In the 83-and-100 example, one thick sheet represents the middle unit of a prime cell. Imagine dividing a strip into 83 equal lengths and marking its middle one. There are 41 parts on either side. That middle part is called the nucleus. A thin sheet represents one ruler step, sometimes called epsilon.</p>' +
+    '<p>If both whole strips fill the shelf, one pair differs by 1/83 − 1/100 = 17/8300 of the shelf. If the 83-part strip is drawn only 83 ruler steps wide, each part spans precisely one step.</p>' +
+    '<label><input type="checkbox" name="aligned"> Give both papers the thickness of one ruler step</label>' +
+    '<p><button type="button" data-first>Find the first whole step of difference</button></p>');
+  const { pair, copies, aligned } = ui.fields;
+  const first = host.querySelector('[data-first]');
+  const exactGap = host.querySelector('[data-gap]');
+  function render() {
+    const [k, x] = pair.value.split(',').map(Number);
+    const a = aligned.checked ? x : k, c = Number(copies.value);
+    const floor = 146, height = 103, leftTop = floor - height * c / a, rightTop = floor - height * c / x;
+    ui.outputs.copies.textContent = fmt(c);
+    first.disabled = aligned.checked;
+    let scene = label(20, 26, 'Top of shelf', 'start', muted) + rule(20, floor - height, 320, floor - height, ink, 2);
+    scene += stack(49, floor, 84, floor - leftTop, c) + stack(207, floor, 84, floor - rightTop, c);
+    scene += rule(20, floor, 320, floor, ink, 2);
+    scene += rule(133, leftTop, 173, leftTop, accent, 1, '3 3') + rule(167, rightTop, 207, rightTop, accent, 1, '3 3');
+    scene += rule(170, leftTop, 170, rightTop, accent, 2);
+    scene += label(91, 173, fmt(a) + ' fill shelf', 'middle') + label(249, 173, fmt(x) + ' fill shelf', 'middle');
+    const gap = fraction(c * (x - a), a);
+    const units = gap === '1' ? ' ruler step' : ' ruler steps';
+    const distance = c * (x - a) / a;
+    const reading = distance < .01 ? 'less than 0.01' : Number.isInteger(distance) ? fmt(distance) : 'about ' + fmt(distance);
+    exactGap.textContent = 'At this setting the exact difference is ' + gap + units + ', or ' + fraction(c * (x - a), a * x) + ' of the whole shelf.';
+    const result = aligned.checked ? 'Both piles reach the same mark. Each sheet is one ruler step thick.' :
+      fmt(c) + (c === 1 ? ' sheet' : ' sheets') + ' per pile. The left stack stands ' + reading + units + ' higher.';
+    ui.show(drawing('Left pile ' + fraction(c, a) + ' of the shelf. Right pile ' + fraction(c, x) + '. Gap ' + gap + units + '.', scene), result);
   }
-  ui.input('pair').onchange=e=>{[k,X]=e.target.value.split(',').map(Number);c=1;ui.input('copies').max=k;render();};
-  ui.input('copies').oninput=e=>{c=Number(e.target.value);render();};ui.input('aligned').onchange=render;
-  ui.button('one',()=>{c=1;render();});ui.button('first',()=>{c=Math.ceil(k/(X-k));render();});ui.button('fill',()=>{c=k;render();});render();
+  pair.onchange = () => { const [k] = pair.value.split(','); copies.max = k; copies.value = 1; render(); };
+  aligned.onchange = render;
+  copies.oninput = render;
+  first.onclick = () => {
+    const [k, x] = pair.value.split(',').map(Number);
+    copies.value = Math.ceil(k / (x - k));
+    render();
+  };
+  render();
 }
 
 export function gauge(host) {
-  const ui=plate(host,figure('Hatching shows the gauge block. The left pile uses the measured paper. The right pile tests your claim.')+
-    '<div class="controls"><label class="field">Sheets to fill the shelf <select name="stock"><option>11</option><option>50</option><option selected>83</option><option>997</option></select></label>'+button('half','Use half-shelf capacity')+'</div>'+
-    meter('sheets','Sheets in the pile',1,83)+meter('gauge','Block height (steps)',0,100)+
-    '<label class="field">Claimed thickness per sheet <select name="claim"><option value="1">1 step</option><option value="1.25">1¼ steps</option><option value="1.5" selected>1½ steps</option><option value="2">2 steps</option></select></label>'+
-    '<p class="readout" aria-live="polite"></p><details><summary>How does a fit bound one sheet?</summary><p>Subtract the block from the shelf height to get the opening. Divide the opening by the number of sheets. If the measured pile fits, its average thickness can be at most that quotient. Sheets of different thicknesses can have the same average.</p></details>');
-  let stock=83,n=40,g=50;
-  function render(){
-    ui.set('sheets',n);ui.set('gauge',g);
-    const opening=100-g,claim=Number(ui.input('claim').value),actual=n*100/stock,test=n*claim;
-    const max=Math.max(100,Math.ceil(test/25)*25),floor=195,scale=145/max,y=v=>floor-scale*v;
-    let shape=label(22,24,'100-step shelf')+stroke(30,y(100),364,y(100),ink,2.4)+stroke(30,floor,364,floor,ink,2);
-    for(const [left,height,title] of [[55,actual,'Measured pile'],[222,test,'Claimed pile']]){
-      shape+=stack(left,floor,98,scale*height,n);
-      if(g)shape+=box(left-5,y(100),108,g*scale,'url(#hatch)',muted);
-      if(height>opening)shape+=box(left,y(height),98,(height-opening)*scale,'none',warn);
-      shape+=label(left+49,216,title,'middle')+label(left+49,238,height.toLocaleString('en-US',{maximumFractionDigits:2})+' steps','middle',height>opening?warn:accent,650);
+  const choices = [[1, '1 step'], [1.25, '1¼ steps'], [1.5, '1½ steps'], [2, '2 steps']];
+  const stocks = [11, 50, 83, 997];
+  const ui = experiment(host,
+    menu('claim', 'Try a sheet', choices, 1.5) + slider('gauge', 'Block height', 0, 100, 50),
+    '<p>The shelf is 100 steps high. Each hatched block hangs down from the shelf. The left pile is measured paper. The right pile shows how tall the same number of sheets would be at the thickness you propose.</p>' +
+    '<p>With a 50-step opening for 40 sheets, each sheet averages at most 50 ÷ 40 = 1¼ steps. Knowing the pile fits is enough to rule out a thickness of 1½ steps.</p>' +
+    menu('stock', 'Measured sheets to fill shelf', stocks.map(x => [x, x]), 83) + slider('sheets', 'Sheets per pile', 1, 83, 40));
+  const { claim, gauge, stock, sheets } = ui.fields;
+  function render() {
+    const n = Number(sheets.value), g = Number(gauge.value), stockSize = Number(stock.value);
+    const space = 100 - g, actual = 100 * n / stockSize, proposed = n * Number(claim.value);
+    ui.outputs.gauge.textContent = fmt(g); ui.outputs.sheets.textContent = fmt(n);
+    const floor = 148, factor = 101 / Math.max(100, proposed, actual), y = v => floor - v * factor;
+    let scene = label(90, 24, 'Measured pile', 'middle') + label(251, 24, 'Proposed pile', 'middle');
+    for (const [x, v] of [[46, actual], [207, proposed]]) {
+      if (g) scene += box(x - 9, y(100), 106, g * factor, 'url(#wood)', muted);
+      scene += stack(x, floor, 88, v * factor, n);
+      if (v > space) scene += box(x, y(v), 88, (v - space) * factor, 'var(--soft-warn)', warn);
+      scene += rule(x - 12, y(100), x + 100, y(100), ink, 2);
+      scene += rule(x - 12, floor, x + 100, floor, ink, 2);
+      const rounded = Math.round(v * 100) / 100 !== v;
+      scene += label(x + 44, 173, (rounded ? '≈ ' : '') + fmt(v) + ' steps', 'middle', v > space ? warn : ink);
     }
-    ui.draw(svg(386,250,'The block leaves '+opening+' steps. Measured stack '+actual.toFixed(2)+' steps. Proposed stack '+test+' steps.',shape));
-    ui.observe(actual<=opening?'The measured pile fits. Its average sheet is at most '+exact(opening,n)+' steps thick. '+(test>opening?'The claim would need '+nfmt(test)+' steps. It jams by '+nfmt(test-opening)+', so the fit rules it out.':'The claim fits within the opening. This gauge alone cannot rule it out.'):
-      'The measured pile jams. With this stock and block you can fit at most '+Math.floor(stock*opening/100)+' whole sheets.');
+    scene += rule(33, y(space), 307, y(space), muted, 1, '3 3');
+    const gap = fmt(proposed - space);
+    const outcome = actual > space ? 'The measured pile jams. Only ' + Math.floor(stockSize * space / 100) + ' whole sheets fit.' :
+      proposed > space ? 'The real pile fits. The proposed pile jams by ' + gap + (proposed - space === 1 ? ' step.' : ' steps.') :
+      proposed === space ? 'The real pile fits. The proposed pile just touches the block.' : 'Both piles fit. The opening allows either thickness.';
+    ui.show(drawing('Block ' + g + ' steps. Measured pile ' + fmt(actual) + ' steps. Proposed pile ' + fmt(proposed) + ' steps.', scene),
+      n + ' sheets, ' + space + ' steps of room. ' + outcome);
   }
-  ui.input('stock').onchange=e=>{stock=Number(e.target.value);ui.input('sheets').max=stock;n=Math.max(1,Math.floor(stock/2));render();};
-  ui.input('sheets').oninput=e=>{n=Number(e.target.value);render();};
-  ui.input('gauge').oninput=e=>{g=Number(e.target.value);render();};ui.input('claim').onchange=render;
-  ui.button('half',()=>{g=50;n=Math.floor(stock/2);render();});render();
+  stock.onchange = () => {
+    sheets.max = stock.value; sheets.value = Math.max(1, Math.floor(Number(stock.value) / 2)); render();
+  };
+  gauge.oninput = render; sheets.oninput = render; claim.onchange = render;
+  render();
 }
 
 export function zeros(host) {
-  const ui=plate(host,figure('The horizontal coordinate is the real part of a proposed zero. Height stands for its imaginary part. The diagram tests a hypothetical location.')+
-    meter('real','Real part',.1,.9,.05)+'<div class="actions">'+button('mirror','Reflect across ½')+button('advance','Follow the argument')+button('reset','Start again')+'</div>'+
-    '<p class="readout" aria-live="polite"></p><details><summary>Which bound does the argument use?</summary><p>For a proposed zero to the right of ½, the proof chooses a quadratic twist to prevent cancellation. Landau’s positivity argument makes the surviving zero incompatible with the eventual one-sided bound on the weighted remainder. Symmetry then covers the left half of the strip.</p><p><a href="https://math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=10">Rubinstein, Corollary 3.3</a> · <a href="https://math.mit.edu/~drew/shortgrh/">Formal verification records</a></p></details>');
-  let beta=.7,step=0;
-  const stages=['Place the proposed zero','Select a revealing count','Compare with the ceiling','Test the proposed fit'];
-  function render(){
-    ui.set('real',beta);const centered=beta===.5, test=Math.max(beta,1-beta);
-    ui.get('[data-act="advance"]').disabled=centered||step===3;
-    ui.get('[data-act="advance"]').textContent=step===3?'Argument complete':stages[step+1];
-    ui.get('[data-act="mirror"]').disabled=centered;
-    const map=b=>39+320*b, py=84, mirrored=1-beta;
-    let d=box(39,43,320,111,'var(--surface)',line)+stroke(map(.5),43,map(.5),154,accent,2,'4 4');
-    for(const value of [0,.25,.5,.75,1])d+=stroke(map(value),154,map(value),161,muted)+label(map(value),181,value===.5?'½':String(value),'middle');
-    if(!centered)d+=stroke(map(beta),py,map(mirrored),py,line,1,'3 3')+`<circle cx="${map(mirrored)}" cy="${py}" r="6" fill="var(--surface)" stroke="${muted}" stroke-width="1.5"/>`;
-    d+=`<circle cx="${map(beta)}" cy="${py}" r="6" fill="${accent}"/>`+label(map(beta),py-15,beta.toFixed(2),'middle',accent,650);
-    d+=label(39,26,'Critical strip')+label(359,26,'Proposed zero','end',muted)+label(199,207,'Real part','middle');
-    if(!centered && step>0){
-      d+=stroke(38,221,360,221,line)+label(40,244,'Weighted count','start',muted);
-      const effect=step===1?'A twist exposes the proposed zero':step===2?'Proposed zero requires an overshoot':'The upper bound excludes that overshoot';
-      d+=label(40,267,effect,'start',step===2?warn:accent,600);
-      const floor=308,limit=281,top=step===1?300:274;
-      d+=stroke(42,floor,356,floor,line)+box(75,top,43,floor-top,'var(--tint)',step>1?warn:accent);
-      if(step>=2)d+=stroke(42,limit,356,limit,accent,1.8,'4 4')+label(355,limit+18,'Eventual ceiling','end',muted);
-      if(step===3)d+=stroke(79,top-2,113,limit+5,warn,2)+stroke(79,limit+5,113,top-2,warn,2);
-      d+=label(40,329,'Schematic · heights have no numerical scale','start',muted);
+  const scales = [1, 10, 100, 1000, 10000];
+  const ui = experiment(host,
+    menu('shape', 'Test ruler', [['straight', 'Straight'], ['bent', 'Bent']], 'bent') +
+    slider('size', 'Pile scale', 0, 4, 1),
+    '<p>This model shows only the extra paper above a reference mark. Each opening is drawn the same height to compare fits. At scale N its allowance is 2√N. The straight ruler predicts an extra √N. The bent one predicts N raised to the power 0.65. The numbers were chosen to let you watch the crossing.</p>' +
+    '<p>A zeta zero is a point where a function tied to prime counts has value zero. The Riemann hypothesis places the relevant zeros on a line halfway across a strip. A hypothetical zero to its right would sometimes force a weighted count above its ceiling, even at arbitrarily large scales. The proof chooses which marks to weigh so the effect would be visible. An independent bound guarantees the fit there. A zero to the left would have a partner to the right by symmetry.</p>' +
+    '<p><a href="https://math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/rh-outline.pdf#page=1">Rubinstein, outline of steps 1–4</a></p>');
+  const { shape, size } = ui.fields;
+  function render() {
+    const index = Number(size.value), bent = shape.value === 'bent';
+    ui.outputs.size.textContent = '×' + fmt(scales[index]);
+    const floor = 139, unit = 44, ceiling = floor - unit;
+    const xs = [40, 100, 160, 220, 280];
+    const ratio = scale => bent ? Math.pow(scale, .15) / 2 : .5;
+    let scene = label(19, 24, 'Extra paper above the pencil mark', 'start', ink);
+    scene += box(20, 34, 300, ceiling - 34, 'url(#wood)', muted);
+    scene += box(144, 40, 52, 24, surface, 'none') + label(170, 57, 'Block', 'middle');
+    scene += rule(18, ceiling, 322, ceiling, ink, 2) + rule(18, floor, 322, floor, ink, 2);
+    for (let i = 0; i < scales.length; i++) {
+      const x = xs[i];
+      if (i <= index) {
+        const height = unit * ratio(scales[i]);
+        scene += stack(x - 15, floor, 30, height, 16);
+        if (height > unit) scene += box(x - 15, floor - height, 30, height - unit, 'var(--soft-warn)', warn);
+      } else {
+        scene += rule(x - 15, floor - 2, x + 15, floor - 2, line, 2);
+      }
+      scene += label(x, 164, scales[i] > 999 ? scales[i] / 1000 + 'k' : scales[i], 'middle', i === index ? ink : muted);
     }
-    ui.draw(svg(398,!centered&&step>0?340:220,'Proposed real part '+beta+'. Reflection '+mirrored.toFixed(2)+'. '+(centered?'On the critical line.':stages[step]+'.'),d));
-    const explanations=[
-      'A point at '+beta.toFixed(2)+' has a reflected partner at '+mirrored.toFixed(2)+'. Test the one on the right, at '+test.toFixed(2)+'.',
-      'Different prime-power contributions can cancel. The proof chooses a weighted count that would reveal this proposed zero.',
-      'The proposed zero would force the weighted count above its ceiling somewhere beyond any chosen starting point. In the shelf analogy, that would jam the gauge.',
-      'The independent bound makes the gauge fit for this same count at every sufficiently large scale. That contradiction rules out the proposed zero and its reflected partner.'
-    ];
-    ui.observe(centered?'A zero on the halfway line agrees with RH. The contradiction applies to a proposed zero away from that line.':explanations[step]);
+    const points = xs.slice(0, index + 1).map((x, i) => x + ',' + (floor - unit * ratio(scales[i]))).join(' ');
+    scene += `<polyline points="${points}" fill="none" stroke="${bent ? warn : accent}" stroke-width="2" stroke-dasharray="3 2"/>`;
+    const result = bent ? ratio(scales[index]) > 1 ? 'The bent reading jams. A zero off the halfway line would also require a jam where a fit is guaranteed.' :
+      'The bent reading still fits. Try a larger pile and watch the gap above the paper.' :
+      'The straight reading fills half the opening at every size in this model.';
+    ui.show(drawing('Illustrative ruler at scale ' + fmt(scales[index]) + '. The predicted excess occupies ' + fmt(100 * ratio(scales[index])) + '% of the allowance.', scene), result);
   }
-  ui.input('real').oninput=e=>{beta=Number(e.target.value);step=0;render();};
-  ui.button('mirror',()=>{beta=Number((1-beta).toFixed(2));step=0;render();});
-  ui.button('advance',()=>{step=Math.min(3,step+1);render();});
-  ui.button('reset',()=>{beta=.7;step=0;render();});render();
+  size.oninput = render;
+  shape.onchange = render;
+  render();
 }
